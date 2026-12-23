@@ -1,15 +1,15 @@
 // The visitor parking, as numbers. (0, 0) is the middle, where the cow sits. Shared by the rules
 // and the drawing, so what you see is what you hit.
-export const HALF = 31, CORNER = 12;                                      // the wall: a square with round corners
-export const PILLARS = [[12.5, 12.5], [-12.5, 12.5], [-12.5, -12.5], [12.5, -12.5]], PILLAR = .8;
+export const HALF = 46, CORNER = 17;                                      // the wall: a square with round corners
+export const PILLARS = [[19, 19], [-19, 19], [-19, -19], [19, -19]], PILLAR = .8;
 export const CAR = { w: 1.32, l: 2.75, top: 1.45, m: 8 };                 // half width, half length, height of the roof, how many karts it weighs
-// the first two stand right after the ramps: fast enough and you clear them
-export const CARS = [{ x: 16.5, z: 7.6, h: 1.62 }, { x: -16.5, z: -7.6, h: -1.5 }, { x: 25, z: -11, h: .06 }, { x: -25, z: 11, h: 3.2 }, { x: 4.5, z: 25.6, h: 1.5 }, { x: -4.5, z: -25.6, h: -1.64 }];
-export const RAMPS = [{ x: 16.5, z: 0, h: 0 }, { x: -16.5, z: 0, h: Math.PI }];
+// the first four stand right after the ramps: fast enough and you clear them
+export const CARS = [{ x: 27, z: 7.8, h: 1.62 }, { x: -27, z: -7.8, h: -1.5 }, { x: 39.5, z: -17, h: .06 }, { x: -39.5, z: 17, h: 3.2 }, { x: -7.8, z: 29, h: .05 }, { x: 7.8, z: -29, h: 3.1 }, { x: 18, z: 40, h: 1.5 }, { x: -18, z: -40, h: -1.64 }];
+export const RAMPS = [{ x: 27, z: 0, h: 0 }, { x: -27, z: 0, h: Math.PI }, { x: 0, z: 29, h: -Math.PI / 2 }, { x: 0, z: -29, h: Math.PI / 2 }];
 export const RAMP = { w: 2.3, l: 3.1, top: 1.35 };
-export const PUDDLES = [{ x: -7.5, z: -14.5, r: 3.9 }, { x: 7.5, z: 14.5, r: 3.9 }];   // somebody has been washing a car
+export const PUDDLES = [{ x: -10, z: -15.5, r: 4.4 }, { x: 10, z: 15.5, r: 4.4 }];   // somebody has been washing a car
 export const COW = 1.55;
-export const SPOTS = [[7.6, 0], [0, 7.6], [-7.6, 0], [0, -7.6], [21.5, 21.5], [-21.5, 21.5], [-21.5, -21.5], [21.5, -21.5], [12.5, 26], [-12.5, -26], [16.5, 15.5], [-16.5, -15.5]];
+export const SPOTS = [[9.5, 0], [0, 9.5], [-9.5, 0], [0, -9.5], [31, 31], [-31, 31], [-31, -31], [31, -31], [38, 5], [-38, -5], [-5, 39], [5, -39], [27, 16], [-27, -16], [-16, 29], [16, -29]];
 // things standing about. r is how fat, w how heavy next to a kart, cost what they come to on the bill
 export const STUFF = {
   chair:  { r: .5,  w: .05, cost: 650,  name: 'plastic chair' },
@@ -20,15 +20,15 @@ export const STUFF = {
   bucket: { r: .32, w: .04, cost: 250,  name: 'bucket' },
 };
 export const LITTER = [
-  ['chair', -5.5, 13.5, .4], ['chair', -7.1, 14.2, .1], ['chair', -8.8, 14, -.3], ['chair', -7.8, 16.4, 2.9], ['chair', 5.8, -13, 3.4], ['chair', 7.5, -13.8, 3.1], ['chair', 9.1, -13.4, 2.7],
-  ['parcel', -21, -14.2, .2], ['parcel', -22.2, -13.4, .7], ['parcel', -21.5, -15.6, 1.2], ['parcel', 20.6, 14.6, .3], ['parcel', 21.8, 13.8, 1],
-  ['plant', 29.2, 3, 0], ['plant', 29.2, 6.4, 0], ['plant', -29.2, -3, 0], ['plant', -29.2, -6.4, 0], ['plant', -3, 29.2, 0], ['plant', 3, -29.2, 0],
-  ['board', 11.2, -5.6, 1.9], ['board', -11.2, 5.6, -1.2], ['board', 0, 18.5, 0],
-  ['tyre', 27, -18, 0], ['tyre', 26, -19.6, 0], ['tyre', -27, 18, 0], ['tyre', -26, 19.6, 0],
-  ['bucket', -4.4, -16.8, 0], ['bucket', 4.4, 16.8, 0], ['bucket', 11, 11.2, 0],
+  ['chair', -9, 21.5, .4], ['chair', -10.6, 22.2, .1], ['chair', -12.3, 22, -.3], ['chair', -11.3, 24.4, 2.9], ['chair', 9.3, -21, 3.4], ['chair', 11, -21.8, 3.1], ['chair', 12.6, -21.4, 2.7], ['chair', 33.5, -8, 1.2], ['chair', 34.6, -9.6, .8], ['chair', -33.5, 8, -1.9], ['chair', -34.6, 9.6, -2.3],
+  ['parcel', -32.4, -20, .2], ['parcel', -33.6, -19.2, .7], ['parcel', -32.9, -21.4, 1.2], ['parcel', 32.4, 21, .3], ['parcel', 33.6, 20.2, 1], ['parcel', -24, 36, .5], ['parcel', 24, -36, .9],
+  ['plant', 44.2, 6, 0], ['plant', 44.2, 10, 0], ['plant', -44.2, -6, 0], ['plant', -44.2, -10, 0], ['plant', -4, 44.2, 0], ['plant', 4, -44.2, 0], ['plant', 8, 44.2, 0], ['plant', -8, -44.2, 0],
+  ['board', 17, -8.5, 1.9], ['board', -17, 8.5, -1.2], ['board', 3.5, 22, 0], ['board', -3.5, -22, 3.1],
+  ['tyre', 41, -27, 0], ['tyre', 40, -28.6, 0], ['tyre', -41, 27, 0], ['tyre', -40, 28.6, 0],
+  ['bucket', -6, -19.8, 0], ['bucket', 6, 19.8, 0], ['bucket', 17.2, 17.4, 0], ['bucket', -17.2, -17.4, 0],
 ];
 // nobody is allowed outside the white line, and the white line moves
-export const RING = { from: 60, to: 98, big: 41, small: 17, last: 110, end: 130, dot: 3.4 };
+export const RING = { from: 58, to: 100, big: 60, small: 21, last: 112, end: 132, dot: 3.6 };
 
 for (const o of RAMPS) { o.s = Math.sin(o.h); o.c = Math.cos(o.h); }
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, part = (t, a, b) => clamp((t - a) / (b - a), 0, 1);

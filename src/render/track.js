@@ -10,7 +10,7 @@ export function frame(s, P = MAIN) { const f = sample(P, s, {}); return { p: new
 export const at = (s, off, y = 0, P = MAIN) => { const f = frame(s, P); return f.p.clone().addScaledVector(f.l, off).setY(y); };
 const IN = (s) => s > TUNNEL.in && s < TUNNEL.out, CUT = (s) => s >= TUNNEL.a && s <= TUNNEL.b;
 
-export const SECTORS = 10;
+export const SECTORS = 14;
 export function buildRoad(mats) {
   const group = new THREE.Group(), N = Math.round(LENGTH / 2 / SECTORS) * SECTORS, step = LENGTH / N, F = Array.from({ length: N }, (_, i) => frame(i * step));
   const P = (i, o, y) => { const f = F[(i + N) % N]; return [f.p.x + f.l.x * o, f.p.y + y, f.p.z + f.l.z * o]; };
@@ -62,14 +62,14 @@ export function buildWater(mats) {
 
 // flat paper-green ground, with the basement ramp cut out of it
 export function buildGround(mats) {
-  const g = new Geo(), B = [-130, -190, 240, 220], V = (x, z) => new THREE.Vector2(x, z), hole = [];
+  const g = new Geo(), B = [-200, -215, 260, 270], V = (x, z) => new THREE.Vector2(x, z), hole = [];
   const side = (q) => { const o = []; const n = 34; for (let i = 0; i <= n; i++) { const s = TUNNEL.a + (TUNNEL.b - TUNNEL.a) * i / n, w = IN(s) ? HALL : EDGE + .3, p = at(s, q * w); o.push(V(p.x, p.z)); } return o; };
   hole.push(...side(1), ...side(-1).reverse());
   const outer = [V(B[0], B[1]), V(B[2], B[1]), V(B[2], B[3]), V(B[0], B[3])], all = [...outer, ...hole];
   for (const t of THREE.ShapeUtils.triangulateShape(outer, [hole])) g.face(t.map(i => [all[i].x, -.06, all[i].y]), '#8b9170', [all[t[0]].x, -9, all[t[0]].y]);
   // brush marks
-  const R = rng(3); for (let i = 0; i < 260; i++) {
-    const x = B[0] + 40 + R() * 290, z = B[1] + 50 + R() * 310, a = R() * 3.14, w = 3 + R() * 7, h = 1 + R() * 2.4; let far = true; for (let s = TUNNEL.a; s < TUNNEL.b; s += 4) { const p = at(s, 0); if (Math.hypot(p.x - x, p.z - z) < HALL + w + 1) far = false; } if (!far) continue;
+  const R = rng(3); for (let i = 0; i < 380; i++) {
+    const x = B[0] + 50 + R() * 350, z = B[1] + 50 + R() * 380, a = R() * 3.14, w = 3 + R() * 7, h = 1 + R() * 2.4; let far = true; for (let s = TUNNEL.a; s < TUNNEL.b; s += 4) { const p = at(s, 0); if (Math.hypot(p.x - x, p.z - z) < HALL + w + 1) far = false; } if (!far) continue;
     const n = 8, pts = Array.from({ length: n }, (_, k) => { const q = k / n * 6.283, u = Math.cos(q) * w * (.8 + R() * .3), v = Math.sin(q) * h * (.8 + R() * .3); return [x + u * Math.cos(a) - v * Math.sin(a), -.05, z + u * Math.sin(a) + v * Math.cos(a)]; });
     g.face(pts, R() < .5 ? '#a09b7c' : mix('#8b9170', '#a09b7c', .5), [x, -9, z]);
   }

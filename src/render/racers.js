@@ -148,19 +148,25 @@ function skateboards(g, wheels) {
 }
 
 // four more sitters: the same simple body in another coat
-function sitter(g, { base, top, C, bib, w = 1, z = 0, tail = 'up', rim, D = C }) {
+function sitter(g, { base, top, C, bib, back, mark, paws = bib || C, w = 1, z = 0, tail = 'up', rim, D = C }) {
   const n = 8, H = top - base, y = (t) => base + H * t;
   g.ao(base, base + H * .7, .7, () => {
     g.tube([[0, y(0), z - .2], [0, y(.2), z - .19], [0, y(.42), z - .13], [0, y(.66), z - .05], [0, y(.84), z + .01], [0, y(1), z + .05]], [[.48 * w, .44 * w], [.55 * w, .49 * w], [.52 * w, .45 * w], [.43 * w, .37 * w], [.36 * w, .32 * w], [.25 * w, .23 * w]], n,
-      (i, j) => bib && (j === n - 1 || ((j === 0 || j === n - 2) && i > 0 && i < 5)) ? bib : i % 2 ? D : C);
+      (i, j) => mark && mark(i, j) ? paws : bib && (j === n - 1 || ((j === 0 || j === n - 2) && i > 0 && i < 5)) ? bib : back && j > 1 && j < n - 3 ? back : i % 2 ? D : C);
     if (!rim) for (const s of [-1, 1]) g.at(s * .41 * w, y(.13), z + .06, q => q.blob(.25, .25, .37, C, { d: 1, jit: .04, seed: 3 }));
   });
   for (const s of [-1, 1]) {
-    if (rim) { g.tube([[s * .34 * w, y(.62), z + .02], [s * .46 * w, rim[0] + .12, z + rim[1] * .5], [s * .46 * w, rim[0] + .05, z + rim[1] - .16]], [.17, .145, .125], 6, C); paw(g, s * .46 * w, rim[0] + .07, z + rim[1], bib || C, { rx: .18 }); }
-    else { g.tube([[s * .19, y(.68), z + .2], [s * .2, y(.34), z + .4], [s * .2, base + .12, z + .47]], [.15, .125, .12], 6, C); paw(g, s * .2, base + .1, z + .56, bib || C, { claw: bib ? undefined : C === '#2a2c34' ? '#8a8d96' : undefined }); }
+    if (rim) { g.tube([[s * .34 * w, y(.62), z + .02], [s * .46 * w, rim[0] + .12, z + rim[1] * .5], [s * .46 * w, rim[0] + .05, z + rim[1] - .16]], [.17, .145, .125], 6, C); paw(g, s * .46 * w, rim[0] + .07, z + rim[1], paws, { rx: .18 }); }
+    else { g.tube([[s * .19, y(.68), z + .2], [s * .2, y(.34), z + .4], [s * .2, base + .12, z + .47]], [.15, .125, .12], 6, C); paw(g, s * .2, base + .1, z + .56, paws, { claw: bib ? undefined : C === '#2a2c34' ? '#8a8d96' : undefined }); }
   }
   if (tail === 'up') g.tube([[.1, base + .12, z - .5], [.18, base + .1, z - .85], [.3, base + .3, z - 1.06], [.42, base + .6, z - 1.04], [.62, base + .84, z - 1.0], [.84, base + .88, z - .98]], [.1, .11, .11, .105, .1, .05], 6, C, { up: [1, 0, 0] });
   if (tail === 'husky') { const p = [], r = []; for (let i = 0; i <= 8; i++) { const t = i / 8, a = -1.9 + t * 4.0, q = .42 - t * .1; p.push([.08 - Math.cos(a) * q, base + .62 + Math.sin(a) * q, z - .72 + t * .05]); r.push(.12 + .1 * Math.sin(Math.min(1, t * 1.1 + .1) * Math.PI)); } g.tube(p, r, 7, (i) => i > 4 ? T.white : C, { up: [0, 0, 1] }); }
+  if (tail === 'side') g.tube([[.3, base + .3, z - .3], [.7, base + .3, z - .44], [1.04, base + .42, z - .54], [1.28, base + .68, z - .6], [1.36, base + 1.0, z - .6], [1.32, base + 1.24, z - .56]], [.12, .16, .21, .22, .16, .03], 7, C, { up: [0, 0, 1] });
+  if (tail === 'saddle') g.tube([[.24, base + .26, z - .34], [.66, base + .2, z - .5], [1.0, base + .26, z - .6], [1.26, base + .5, z - .64], [1.36, base + .8, z - .62], [1.35, base + 1.02, z - .58]], [.12, .17, .21, .2, .14, .03], 7, (i) => i < 3 ? back : C, { up: [0, 0, 1] });
+  if (tail === 'brush') g.tube([[0, base + .3, z - .44], [.05, base + .12, z - .82], [.14, base + .06, z - 1.12], [.28, base + .26, z - 1.36], [.4, base + .58, z - 1.46]], [.13, .19, .22, .18, .04], 7, (i) => back && i < 3 ? back : C, { up: [1, 0, 0] });
+  if (tail === 'stub') g.tube([[0, base + .35, z - .46], [.02, base + .56, z - .68], [.05, base + .74, z - .74]], [.14, .11, .05], 6, back || C, { up: [1, 0, 0] });
+  if (tail === 'pom') { g.tube([[-.2, base + .3, z - .4], [-.44, base + .42, z - .56], [-.6, base + .5, z - .62]], [.1, .07, .07], 6, C, { up: [0, 0, 1] }); g.at(-.72, base + .56, z - .64, q => q.blob(.22, .22, .22, D, { d: 1, jit: .08, seed: 5 })); }
+  if (tail === 'whip') g.tube([[.24, base + .3, z - .3], [.62, base + .2, z - .5], [.98, base + .26, z - .66], [1.22, base + .56, z - .74], [1.28, base + .92, z - .74]], [.15, .125, .1, .07, .02], 6, C, { up: [0, 0, 1] });
   if (tail === 'lab') g.tube([[0, base + .34, z - .5], [.12, base + .46, z - .85], [.34, base + .66, z - 1.08], [.56, base + .92, z - 1.16]], [.15, .12, .09, .04], 6, C, { up: [1, 0, 0] });
 }
 const LAB = '#f7e8a4', RED = '#b8502b', JET = '#2a2c34', PERSIAN = '#f3e7c8';
@@ -224,6 +230,122 @@ function trolley(g, wheels) {
   g.at(.52, y + .05, .82, q => { q.lathe([[.1, 0], [.13, .14], [.06, .3], [.08, .34]], 7, T.sky); q.tube([[0, .3, 0], [.03, .62, 0]], .02, 4, '#2f6a40', { up: [0, 0, 1] }); q.at(.03, .7, 0, t => t.blob(.12, .12, .12, '#d3202a', { d: 0, jit: .1 })); }); });
 }
 
+/* ---------- six more, 23 December ---------- */
+const HUB = '#e9e5da', TIN = '#c3cbd3', YEL = '#fbd34a', RED2 = '#d3202a';
+const GOLD = '#dd9324', SHEP = '#c9863c', TAN2 = '#c56a2a', LIVER = '#704029', CURL = '#58331f', CURL2 = '#69402a', FAWN = '#d5b183';
+// a round (or oval) rail lying flat
+const rail = (g, y, rx, rz, r, col, n = 18, m = 5) => { const p = []; for (let i = 0; i <= n + 1; i++) { const a = 3 + i / n * 6.28318; p.push([Math.sin(a) * rx, y, Math.cos(a) * rz]); } return g.tube(p, r, m, col, { up: [0, 1, 0], cap: false }); };
+const hoop = (g, x, r, t, col, n = 16, m = 5, up = [1, 0, 0]) => { const p = []; for (let i = 0; i <= n + 1; i++) { const a = i / n * 6.28318; p.push([x, Math.cos(a) * r, Math.sin(a) * r]); } return g.tube(p, t, m, col, { up, cap: false }); };
+
+// packed for Goa. It is not going to Goa
+function suitcase(g, wheels) {
+  const C = '#18a39c', S = '#0d7a7c', IN = T.coral, w = 2.0, d = 2.2, y0 = .34, h = .84, y1 = y0 + h;
+  const ribs = (len, tall, y, n, out) => { for (let i = 0; i < n; i++) g.at((i - (n - 1) / 2) * len / n, y, out, q => q.box(.15, tall, .06, S, { c: .02 })); };
+  g.ao(.2, 1.0, .74, () => {
+    g.at(0, y0, 0, q => q.box(w, h, d, C, { c: .14, sit: true }));
+    for (const [z, ry, len, n] of [[d / 2, 0, w, 5], [d / 2, Math.PI, w, 5], [w / 2, Math.PI / 2, d, 6], [w / 2, -Math.PI / 2, d, 6]]) g.at(0, 0, 0, () => ribs(len - .3, h - .24, y0 + h * .48, n, z), { ry });
+  });
+  g.at(0, y1 + .01, 0, q => { q.box(w - .22, .05, d - .22, IN, { c: 0 }); for (const s of [-1, 1]) { q.at(s * (w / 2 - .08), .02, 0, t => t.box(.12, .1, d - .1, TIN, { c: .03 })); q.at(0, .02, s * (d / 2 - .08), t => t.box(w - .1, .1, .12, TIN, { c: .03 })); } });
+  g.tube([[-.4, y0 + h * .6, d / 2], [-.32, y0 + h * .6, d / 2 + .16], [.32, y0 + h * .6, d / 2 + .16], [.4, y0 + h * .6, d / 2]], .065, 6, S, { up: [0, 1, 0] });
+  // the clothes, which are now a bed
+  g.piece(2, () => {
+    g.at(.66, y1 + .1, .46, q => { q.box(.5, .13, .62, T.white, { c: .03 }); q.at(.02, .12, -.02, t => t.box(.46, .11, .56, T.sky, { c: .03 })); }, { ry: .12 }); g.at(-.64, y1 + .12, -.5, q => q.box(.5, .18, .6, T.pink, { c: .05 }), { ry: -.2 }); g.at(.6, y1 + .1, -.55, q => q.box(.48, .14, .5, T.white, { c: .04 }), { ry: .3 });
+    for (let i = 0; i < 6; i++) g.at(-w / 2 - .06, y1 - .2, -.14 + i * .16, q => q.box(.07, .56 + (i % 3) * .05, .16, i % 2 ? T.white : T.royal, { c: 0 }), { rz: -.1 }); g.at(-w / 2 + .16, y1 + .08, .26, q => q.box(.46, .06, .96, T.royal, { c: .02 }));
+    g.tube([[.1, y1 + .1, .86], [.12, y1 + .1, 1.14], [.12, y1 - .1, 1.22], [.12, y1 - .22, 1.22], [.26, y1 - .3, 1.23]], [.1, .12, .12, .13, .09], 6, (i) => i % 2 ? T.white : YEL, { up: [1, 0, 0] });
+  });
+  g.at(0, y1, -d / 2 + .02, () => {
+    g.piece(3, () => { g.at(0, .42, -.13, q => { q.box(w, .78, .3, C, { c: .12 }); q.at(0, 0, .155, t => t.box(w - .26, .56, .03, IN, { c: 0 })); q.at(0, -.1, .18, t => t.box(w - .5, .28, .03, '#ffc9b5', { c: 0 })); }); g.at(0, 0, -.13, () => ribs(w - .3, .54, .42, 5, .16), { ry: Math.PI }); });
+    g.piece(1, () => { for (const s of [-1, 1]) g.at(s * .34, .88, -.16, q => q.box(.08, .2, .08, TIN, { c: .02 })); g.at(0, .93, -.16, q => q.box(.86, .12, .16, T.ink, { c: .04 })); g.tube([[.4, .97, -.18], [.56, .9, -.3], [.62, .76, -.34]], .03, 4, RED2, { up: [0, 0, 1] }); g.at(.65, .56, -.35, q => { q.box(.24, .34, .04, T.white, { c: .02 }); q.at(0, .02, -.025, t => t.box(.14, .03, .01, T.ink, { c: 0 })); }, { rz: .12, s: 1.15 }); });
+  }, { rx: -.26 });
+  for (const x of [-1, 1]) for (const z of [-.72, .76]) wheels.push({ x: x * 1.12, y: .36, z, r: .36, w: .28, front: z > 0, col: T.slate, hub: HUB });
+}
+// somebody was on duty in this
+function guardChair(g, wheels) {
+  const B = '#1257d0', L = '#2a72ee', D = '#0a3f9e';
+  g.at(0, .44, 0, q => q.box(1.76, .14, 1.76, D, { c: .03 }));
+  for (const x of [-1, 1]) for (const z of [-1, 1]) g.at(x * .72, .7, z * .66, q => q.box(.17, .5, .17, B, { c: .03 }));
+  for (let i = 0; i < 5; i++) g.at(0, .97, (i - 2) * .3, q => q.box(1.66, .1, .26, i % 2 ? B : L, { c: .025 }));
+  g.piece(3, () => g.at(0, .98, -.7, q => { for (const s of [-1, 1]) q.at(s * .76, .47, 0, t => t.box(.16, .94, .15, B, { c: .03 })); for (const x of [-.45, -.15, .15, .45]) q.at(x, .5, 0, t => t.box(.15, .8, .08, L, { c: .02 })); q.at(0, .93, 0, t => t.box(1.72, .2, .16, L, { c: .05 })); q.at(0, .14, 0, t => t.box(1.5, .14, .12, B, { c: .03 })); }, { rx: -.14 }));
+  for (const s of [-1, 1]) g.piece(s > 0 ? 0 : 2, () => { g.at(s * .8, 1.22, .56, q => q.box(.15, .48, .15, B, { c: .03 })); g.at(s * .8, 1.5, -.04, q => q.box(.26, .1, 1.36, L, { c: .03 })); });
+  // the barrier. It was down at the time
+  for (const s of [-1, 1]) g.at(s * .14, .72, 1.0, q => { for (let i = 0; i < 3; i++) q.at(s * (i + .5) * .37, 0, 0, t => t.box(.37, .23, .21, i % 2 ? T.white : RED2, { c: i === 2 ? .04 : 0 })); for (const [y, l] of [[.06, .16], [-.05, .22], [0, .12]]) q.at(-s * l / 2, y, y, t => t.box(l, .06, .06, '#e9c48d', { c: 0 }), { rz: y * 3 }); }, { rz: s * .15, ry: -s * .06 });
+  // name, flat, time. And his torch
+  g.piece(1, () => { g.at(.82, 1.58, .1, q => { q.box(.72, .04, .52, RED2, { c: .01 }); for (const s of [-1, 1]) q.at(s * .17, .055, 0, t => { t.box(.32, .06, .46, T.white, { c: .01 }); for (let i = 0; i < 4; i++) t.at(0, .035, -.14 + i * .09, u => u.box(.22, .008, .02, '#8a93a8', { c: 0 })); }, { rz: s * .12 }); }, { ry: .15 });
+    g.tube([[-.8, 1.64, -.3], [-.8, 1.64, .1], [-.8, 1.64, .2], [-.8, 1.64, .34]], [.085, .085, .14, .15], 8, (i) => i ? T.slate : T.ink, { up: [0, 1, 0], colB: YEL }); });
+  for (const x of [-1, 1]) for (const z of [-.7, .72]) wheels.push({ x: x * 1.02, y: .36, z, r: .36, w: .28, front: z > 0, col: RUBBER, hub: HUB });
+}
+// the smallest one in it weighs fifty kilos
+function pram(g, wheels) {
+  const C = '#6fb08d', L = '#84c2a0', D = '#4c8f70', n = 14, y = 1.3;
+  g.ao(.5, 1.2, .78, () => g.tube([[0, .62, 0], [0, .74, 0], [0, 1.0, 0], [0, y, 0]], [[.5, .78], [.76, 1.04], [.95, 1.26], [1.02, 1.34]], n, (i) => i === 2 ? L : C, { colB: D }));
+  rail(g, y + .02, 1.03, 1.35, .075, T.white); for (let i = 0; i < 20; i++) { const a = (i + .5) / 20 * 6.28318; g.at(Math.sin(a) * 1.03, y - .1, Math.cos(a) * 1.34, q => q.box(.2, .13, .05, T.white, { c: .04 }), { ry: a }); }
+  g.at(0, y + .04, .34, q => q.blob(.86, .24, .86, YEL, { d: 1, jit: .06, seed: 4 })); g.at(0, y + .02, -.5, q => q.blob(.84, .18, .66, '#f0bf2e', { d: 1, jit: .05, seed: 9 }));
+  g.piece(3, () => {
+    const cy = y + .06, cz = -.34, P = (t, f, k = 1) => [Math.cos(f) * 1.0 * k, cy + Math.sin(f) * Math.sin(t) * .66 * k, cz - Math.sin(f) * Math.cos(t) * 1.02 * k], A = 5, B = 8, a0 = -.04, a1 = 1.38, far = (p) => [p[0] * 4, cy + (p[1] - cy) * 4, cz + (p[2] - cz) * 4];
+    for (let i = 0; i < A; i++) for (let j = 0; j < B; j++) { const t0 = a0 + (a1 - a0) * i / A, t1 = a0 + (a1 - a0) * (i + 1) / A, f0 = Math.PI * j / B, f1 = Math.PI * (j + 1) / B, q = [[t0, f0], [t1, f0], [t1, f1], [t0, f1]]; g.face(q.map(([t, f]) => P(t, f)), i % 2 ? C : L, [0, cy, cz]); g.face(q.map(([t, f]) => P(t, f, .96)), D, far(P((t0 + t1) / 2, (f0 + f1) / 2))); }
+    for (let j = 0; j < 11; j++) { const p = P(a1, Math.PI * (j + .5) / 11, 1.01); g.at(p[0], p[1], p[2] + .03, q => q.blob(.125, .125, .08, T.white, { d: 0, jit: 0 })); }
+  });
+  g.piece(2, () => { g.tube([[-.7, 1.18, -1.12], [-.74, 1.62, -1.56], [.74, 1.62, -1.56], [.7, 1.18, -1.12]], .055, 6, D, { up: [0, 0, 1] }); g.tube([[-.56, 1.62, -1.56], [.56, 1.62, -1.56]], .095, 7, T.white, { up: [0, 1, 0] }); });
+  // what it was holding when it was taken
+  g.piece(1, () => {
+    g.at(-.2, y + .2, .98, q => { const V = '#a98bdc'; q.blob(.16, .18, .14, V, { d: 1, jit: .04 }); q.at(0, .26, .02, t => { t.blob(.15, .14, .13, V, { d: 1, jit: .04 }); for (const s of [-1, 1]) { t.at(s * .08, .22, -.01, u => u.box(.09, .28, .06, V, { c: .03 }), { rz: -s * .22 }); t.at(s * .055, .02, .125, u => u.box(.03, .035, .02, T.ink, { c: 0 })); } }, { s: .9 }); for (const s of [-1, 1]) q.at(s * .17, .03, .05, t => t.box(.16, .08, .08, V, { c: .03 }), { rz: s * .4 }); });
+    g.at(.24, y + .3, .92, q => { q.lathe([[.1, -.16], [.12, -.12], [.12, .14], [.1, .17]], 8, T.white); q.at(0, .17, 0, t => t.lathe([[.11, 0], [.11, .08]], 8, T.teal)); q.at(0, .25, 0, t => t.lathe([[.06, 0], [.045, .06], [.03, .13]], 6, YEL)); }, { rz: -.45, rx: .3 });
+    g.at(0, y - .12, 1.4, q => { q.at(0, 0, .03, t => t.box(.34, .2, .06, '#9ccdf5', { c: .05 })); hoop(q, 0, .1, .025, '#6fb1e8', 10, 4); }, { ry: 0, rx: .25 });
+  });
+  for (const s of [-1, 1]) g.tube([[s * 1.0, .5, -.86], [s * .62, .66, -.3], [s * .62, .66, .3], [s * 1.0, .5, .86]], .055, 5, D, { up: [0, 1, 0] }); for (const z of [-.86, .86]) g.tube([[-1.08, .5, z], [1.08, .5, z]], .05, 5, D, { up: [0, 1, 0] });
+  const make = (q) => { hoop(q, 0, .44, .07, T.white); for (let i = 0; i < 4; i++) q.at(0, 0, 0, t => t.box(.045, .84, .055, D, { c: 0 }), { rx: i * Math.PI / 4 }); q.tube([[-.1, 0, 0], [.1, 0, 0]], .11, 7, L, { up: [0, 1, 0] }); };
+  for (const x of [-1, 1]) for (const z of [-.86, .86]) wheels.push({ x: x * 1.1, y: .5, z, r: .5, w: .14, front: z > 0, make });
+}
+// off, one, two, three. Nobody has found five
+function tableFan(g, wheels) {
+  const R = '#e2452f', D = '#b5301f', y = 1.16, z = .88, S = T.sky;
+  g.ao(.2, .7, .78, () => { g.at(0, .55, 0, q => q.box(1.86, .3, 2.3, R, { c: .08 })); g.at(0, .37, 0, q => q.box(1.62, .1, 2.0, D, { c: .02 })); });
+  g.at(0, .69, .66, q => q.lathe([[.36, 0], [.36, .06], [.13, .16], [.08, .3], [.08, .5]], 10, TIN)); g.tube([[0, y, .46], [0, y, .54], [0, y, .74]], [.15, .22, .22], 9, '#aeb7c0', { up: [0, 1, 0] });
+  g.piece(1, () => {
+    g.at(-.6, .7, 1.0, q => { q.lathe([[.17, 0], [.17, .08], [.11, .12]], 12, T.white); q.at(0, .14, 0, t => t.box(.05, .05, .22, T.ink, { c: 0 }), { ry: .7 }); });
+    g.tube([[.5, .52, -1.1], [.66, .36, -1.28], [.42, .19, -1.42], [.5, .26, -1.6], [.6, .38, -1.72]], .045, 5, RED2, { up: [1, 0, 0] }); g.at(.64, .44, -1.8, q => { q.box(.2, .17, .26, RED2, { c: .04 }); for (const s of [-1, 1]) q.at(s * .05, 0, -.18, t => t.box(.03, .05, .14, TIN, { c: 0 })); }, { rx: .5, ry: -.3 });
+  });
+  g.piece(2, () => g.at(0, y, z, q => { const ring = (zz, r, t) => { const p = []; for (let i = 0; i <= 18; i++) { const a = i / 18 * 6.28318; p.push([Math.sin(a) * r, Math.cos(a) * r, zz]); } q.tube(p, t, 4, T.white, { up: [0, 0, 1], cap: false }); }; ring(-.16, .54, .022); ring(0, .6, .035); ring(.17, .5, .022); ring(.2, .3, .018); for (let i = 0; i < 12; i++) q.at(0, 0, 0, t => { t.tube([[0, .08, .21], [0, .3, .2], [0, .5, .17], [0, .6, 0], [0, .54, -.16], [0, .3, -.2]], .014, 3, T.white, { up: [1, 0, 0], cap: false }); }, { rz: i * Math.PI / 6 }); q.at(0, 0, .215, t => t.tube([[0, 0, -.02], [0, 0, .02]], .1, 9, T.white, { up: [0, 1, 0] })); }));
+  // it really does go round
+  wheels.push({ x: 0, y, z, r: .5, fan: true, make: (q) => { for (let i = 0; i < 4; i++) q.at(0, 0, 0, t => t.at(0, .28, 0, u => u.box(.32, .44, .035, i % 2 ? '#8ec6f2' : S, { c: .012, tx: 1.3 }), { ry: .42 }), { rz: i * Math.PI / 2 + .3 }); q.tube([[0, 0, -.09], [0, 0, .1]], [.12, .09], 8, T.royal, { up: [0, 1, 0] }); } });
+  for (const x of [-1, 1]) for (const zz of [-.74, .74]) wheels.push({ x: x * 1.06, y: .36, z: zz, r: .36, w: .28, front: zz > 0, col: T.slate, hub: HUB });
+}
+// four people know who was in here last, and none of them are saying
+function bathtub(g, wheels) {
+  const P = '#f8418a', L = '#ff5f9e', BR = '#dba03a', F = '#cfe6fa', n = 16, y = 1.28;
+  g.ao(.5, 1.2, .78, () => g.tube([[0, .6, 0], [0, .7, 0], [0, .98, 0], [0, y, 0]], [[.56, .9], [.78, 1.16], [.96, 1.36], [1.03, 1.44]], n, (i) => i === 2 ? L : P, { colB: F }));
+  g.piece(3, () => rail(g, y + .04, 1.05, 1.46, .1, T.white, 20, 6));
+  const foam = [[.62, .74, .3], [-.66, .66, .27], [.78, .1, .26], [-.8, -.08, .3], [.66, -.62, .32], [-.6, -.76, .34], [0, -1.02, .34], [.3, 1.08, .22], [-.3, 1.1, .2], [1.02, -.36, .2], [-1.06, .34, .19]];
+  foam.forEach(([x, z, r], i) => g.at(x, y + .02 + (i % 3) * .05, z, q => q.blob(r, r * .92, r, i % 3 === 1 ? F : T.white, { d: 1, jit: .06, seed: i + 2 })));
+  for (const [x, yy, z, r] of [[.3, y + .3, -.98, .2], [-.34, y + .3, -1.02, .24], [.0, y + .44, -1.06, .14], [1.12, 1.02, .12, .11], [-1.1, .98, .2, .12]]) g.at(x, yy, z, q => q.blob(r, r, r, r < .13 ? T.white : r > .2 ? T.white : F, { d: r > .15 ? 1 : 0, jit: .05, seed: 3 }));
+  for (const x of [-1, 1]) for (const z of [-.92, .92]) { g.tube([[x * .62, .84, z * .84], [x * .8, .72, z * .96], [x * .82, .52, z]], [.1, .13, .12], 6, BR, { up: [0, 0, 1] }); g.at(x * .84, .44, z * 1.01, q => { q.blob(.16, .13, .17, BR, { d: 1, jit: .03 }); for (const k of [-.09, 0, .09]) q.at(k, -.02, Math.sign(z) * .14, t => t.blob(.06, .07, .07, '#c08524', { d: 0, jit: 0 })); }); wheels.push({ x: x * 1.02, y: .34, z, r: .34, w: .24, front: z > 0, col: T.slate, hub: HUB }); }
+  g.piece(2, () => { g.tube([[.74, 1.3, -1.36], [.76, 1.66, -1.46], [.74, 1.86, -1.38], [.7, 1.9, -1.18], [.66, 1.84, -1.04]], .055, 6, BR, { up: [1, 0, 0] }); g.at(.64, 1.76, -.96, q => { q.lathe([[.22, 0], [.24, .05], [.1, .16], [.05, .2]], 10, BR, { colBottom: '#8a6420' }); }, { rx: -.6 }); g.tube([[-.5, 1.36, -1.5], [-.1, 1.36, -1.5]], .06, 6, BR, { up: [0, 1, 0] }); g.tube([[-.3, 1.36, -1.5], [-.3, 1.6, -1.44], [-.3, 1.62, -1.24], [-.3, 1.5, -1.16]], .055, 6, BR, { up: [1, 0, 0] }); for (const x of [-.52, -.08]) g.at(x, 1.46, -1.5, q => { q.box(.26, .05, .06, BR, { c: .02 }); q.box(.06, .05, .26, BR, { c: .02 }); }); });
+  g.piece(1, () => { g.at(0, y + .22, 1.42, q => { q.blob(.17, .13, .22, YEL, { d: 1, jit: .03 }); q.at(0, .19, .1, t => { t.blob(.115, .115, .115, YEL, { d: 1, jit: .02 }); t.at(0, -.02, .14, u => u.box(.1, .05, .1, '#ff8a3c', { c: .015 })); for (const s of [-1, 1]) t.at(s * .06, .035, .09, u => u.box(.03, .035, .02, T.ink, { c: 0 })); }); }, { ry: .35 });
+    g.at(-1.1, y - .12, -.55, q => { const B = '#2a72ee'; q.box(.07, .66, .62, B, { c: .02 }); for (const yy of [-.2, -.1]) q.at(0, yy, 0, t => t.box(.085, .05, .63, T.white, { c: 0 })); q.at(.14, .32, 0, t => t.box(.34, .07, .62, B, { c: .02 }), { rz: -.1 }); }); });
+}
+// a child is looking for this
+function tricycle(g, wheels) {
+  const R = RED2, L = '#ec3b3b', B = '#1f6cf0';
+  g.tube([[0, 1.3, .78], [0, .96, .38], [0, .74, -.2], [0, .52, -.88]], [.11, .12, .11, .09], 7, R, { up: [1, 0, 0] }); for (const s of [-1, 1]) { g.tube([[s * .05, 1.32, .78], [s * .2, 1.2, .84], [s * .2, .56, 1.0]], .06, 6, L, { up: [1, 0, 0] }); g.tube([[s * .06, .72, -.24], [s * .66, .36, -.88]], .055, 6, R, { up: [0, 1, 0] }); }
+  g.tube([[0, 1.22, .8], [0, 1.6, .7]], .065, 6, R, { up: [1, 0, 0] }); g.tube([[-.8, .34, -.9], [.8, .34, -.9]], .055, 6, TIN, { up: [0, 1, 0] }); g.at(0, .56, -.88, q => q.box(.66, .07, .34, L, { c: .02 }));
+  g.tube([[-.82, 1.6, .46], [-.52, 1.67, .66], [0, 1.6, .7], [.52, 1.67, .66], [.82, 1.6, .46]], .055, 6, TIN, { up: [0, 1, 0] }); for (const s of [-1, 1]) g.tube([[s * .66, 1.64, .57], [s * .9, 1.58, .41]], .085, 7, R, { up: [0, 1, 0] });
+  g.tube([[0, .8, -.18], [0, 1.0, -.22]], .07, 6, TIN, { up: [0, 0, 1] }); g.at(0, 1.04, -.24, q => q.box(.84, .17, .74, YEL, { c: .07 }));
+  g.piece(2, () => { for (const [s, yy, z] of [[1, .8, 1.08], [-1, .34, .94]]) { g.tube([[s * .12, .56, 1.0], [s * .3, .56, 1.0], [s * .3, yy, z], [s * .46, yy, z]], .035, 5, TIN, { up: [0, 0, 1] }); g.at(s * .5, yy, z, q => q.box(.3, .08, .26, B, { c: .02 })); } });
+  g.piece(1, () => { g.at(0, 1.1, 1.26, q => { q.lathe([[.24, 0], [.27, .1], [.27, .12], [.31, .24], [.31, .26], [.34, .38], [.37, .4], [.37, .46]], 10, T.white, { colTop: T.brown }); for (const yy of [.11, .25]) q.at(0, yy, 0, t => t.lathe([[.3 + yy * .1, 0], [.3 + yy * .1, .03]], 10, '#e0d9c6')); q.tube([[0, .4, 0], [.03, .56, .03]], .025, 4, '#2f6a40', { up: [0, 0, 1] }); q.at(.03, .62, .05, t => { for (let i = 0; i < 9; i++) t.at(Math.sin(i * .698) * .13, Math.cos(i * .698) * .13, 0, u => u.box(.075, .13, .03, YEL, { c: .01 }), { rz: -i * .698 }); t.at(0, 0, .02, u => u.tube([[0, 0, -.02], [0, 0, .03]], .085, 8, T.brown, { up: [0, 1, 0] })); }, { rx: -.35 }); }); });
+  g.piece(3, () => { for (const s of [-1, 1]) for (let i = 0; i < 4; i++) g.tube([[s * .9, 1.58, .4], [s * (1.02 + i * .03), 1.46, .24 - i * .03], [s * (1.08 + i * .05), 1.18 + i * .05, .06 - i * .08]], .028, 3, i % 2 ? T.pink : YEL, { up: [0, 0, 1] }); g.at(.32, 1.74, .68, q => q.lathe([[.1, -.06], [.11, 0], [.07, .06], [.02, .08]], 9, TIN)); });
+  wheels.push({ x: 0, y: .56, z: 1.0, r: .56, w: .2, front: true, col: T.white, hub: R, n: 16, hubR: .68 }); for (const x of [-1, 1]) wheels.push({ x: x * .92, y: .34, z: -.9, r: .34, w: .22, col: T.white, hub: R, hubR: .62 });
+}
+function shepherdBody(g) {
+  sitter(g, { base: 1.02, top: 2.25, C: SHEP, back: JET, w: 1.02, z: .04, tail: 'saddle' });
+  g.tube([[-.27, 2.0, .24], [-.12, 1.76, .42], [0, 1.64, .47], [.12, 1.76, .42], [.27, 2.0, .24]], .03, 5, RED2, { up: [0, 0, 1] }); g.at(0, 1.54, .5, q => { q.box(.13, .15, .2, TIN, { c: .03 }); q.at(0, .05, .13, t => t.box(.08, .07, .09, '#aeb7c0', { c: .01 })); });
+}
+const parti = (g, o) => sitter(g, { base: .74, top: 2.12, C: T.white, back: LIVER, w: 1.02, z: -.26, tail: 'stub', mark: null, ...o });
+// it has done this before
+function daneBody(g, sat = false) {
+  sitter(g, { base: 1.12, top: 2.5, C: FAWN, w: 1.1, z: -.12, rim: sat ? undefined : [1.62, .84], tail: 'whip' }); if (sat) return;
+  for (const s of [-1, 1]) { g.tube([[s * .4, 1.36, -.16], [s * .74, 1.5, .3], [s * .84, 1.3, .62], [s * .62, .92, .86], [s * .5, .66, .98]], [.27, .22, .19, .14, .12], 6, FAWN, { up: [1, 0, 0] }); paw(g, s * .5, .6, 1.08, FAWN, { rx: .2 }); }
+}
+
 export const BODY = 9;                                                      // the pet itself: never dented, never comes off
 export const RACERS = {
   indie: { kart: crate, body: indieBody, neck: [0, 2.42, .1], length: 2.3, loses: { 2: 4 }, rest: .5, sit: (g) => indieBody(g, true) },
@@ -233,6 +355,12 @@ export const RACERS = {
   ginger: { kart: chair, body: gingerBody, neck: [0, 2.5, .1], length: 2.0, loses: { 3: 4 }, rest: .84 },
   black: { kart: cardboard, body: (g) => sitter(g, { base: .5, top: 1.9, C: JET, w: 1.15, rim: [1.4, 1.02], tail: 'up' }), neck: [0, 2.42, .1], length: 2.2, loses: { 0: 4 }, rest: .5, sit: (g) => sitter(g, { base: .5, top: 1.9, C: JET, w: 1.15, tail: 'up' }) },
   persian: { kart: armchair, body: (g) => sitter(g, { base: 1.12, top: 2.3, C: PERSIAN, w: 1.3, z: .12, tail: 'none' }), neck: [0, 2.82, .16], length: 2.2, loses: { 2: 4 }, rest: 1.12 },
+  golden: { kart: suitcase, body: (g) => sitter(g, { base: 1.04, top: 2.3, C: GOLD, w: 1.12, rim: [1.24, 1.02], tail: 'side' }), neck: [0, 2.85, .06], length: 2.5, loses: { 2: 4 }, rest: 1.02, sit: (g) => sitter(g, { base: 1.02, top: 2.14, C: GOLD, w: 1.12, tail: 'brush' }) },
+  shepherd: { kart: guardChair, body: shepherdBody, neck: [0, 2.74, .06], length: 2.3, loses: { 2: 4 }, rest: 1.02 },
+  rottweiler: { kart: pram, body: (g) => sitter(g, { base: 1.16, top: 2.28, C: JET, paws: TAN2, mark: (i, j) => i === 2 && (j === 0 || j === 6), w: 1.24, z: -.02, rim: [1.44, 1.14], tail: 'none' }), neck: [0, 2.78, .04], length: 2.8, loses: { 0: 4 }, rest: 1.16, sit: (g) => sitter(g, { base: 1.16, top: 2.28, C: JET, paws: TAN2, mark: (i, j) => i === 2 && (j === 0 || j === 6), w: 1.24, tail: 'none' }) },
+  cocker: { kart: tableFan, body: (g) => parti(g, { rim: [1.56, 1.06] }), neck: [0, 2.68, -.2], length: 2.5, loses: { 0: 3, 3: 4 }, rest: .74, sit: (g) => parti(g, { z: 0 }) },
+  poodle: { kart: bathtub, body: (g) => sitter(g, { base: 1.0, top: 2.16, C: CURL, D: CURL2, w: 1.0, rim: [1.44, 1.14], tail: 'pom' }), neck: [0, 2.66, .06], length: 2.9, loses: { 0: 4 }, rest: 1.0, sit: (g) => sitter(g, { base: 1.0, top: 2.16, C: CURL, D: CURL2, tail: 'pom' }) },
+  dane: { kart: tricycle, body: daneBody, neck: [0, 3.0, -.08], length: 2.7, loses: { 2: 4 }, rest: 1.12, sit: (g) => daneBody(g, true) },
   tuxedo: { kart: trolley, body: (g) => sitter(g, { base: 1.06, top: 2.3, C: JET, bib: T.white, z: -.3, tail: 'up' }), neck: [0, 2.8, -.2], length: 2.4, loses: { 0: 4 }, rest: 1.06 },
 };
 
@@ -253,9 +381,9 @@ export function buildRacer(id, tex, mats, solo = false) {
   const def = RACERS[id], root = new THREE.Group(), chassis = new THREE.Group(), wheels = [], g = new Geo(), parts = [], fade = { value: 1 }, toy = withFade(mats.toy.clone(), fade);
   g.tags = []; def.kart(g, wheels); g.piece(BODY, () => def.body(g));                    // every triangle knows whether it is kart, pet, or a bit that can fall off
   wheels.forEach((w, i) => {
-    const make = (q) => q.wheel(w.r, w.w, w.n || (w.r > .3 ? 12 : 8), w.col, w.hub, { hubR: w.hubR || .55 });
+    const make = w.make || ((q) => q.wheel(w.r, w.w, w.n || (w.r > .3 ? 12 : 8), w.col, w.hub, { hubR: w.hubR || .55 }));
     const n = def.loses[i] || 0; if (!solo || w.castor) { g.piece(n, () => g.at(w.x, w.y, w.z, make)); return; }
-    const m = make(new Geo()).mesh(toy, { cast: false, receive: false }); m.position.set(w.x, w.y, w.z); root.add(m); parts.push({ ...w, mesh: m, n });
+    const own = new Geo(); make(own); const m = own.mesh(toy, { cast: false, receive: false }); m.position.set(w.x, w.y, w.z); root.add(m); parts.push({ ...w, mesh: m, n });
   });
   const shell = g.mesh(toy, { cast: false }); chassis.add(shell); root.add(chassis);
   // the head sits on its own pivot and always turns to whoever is watching
@@ -263,6 +391,11 @@ export function buildRacer(id, tex, mats, solo = false) {
   const head = buildHead(id, tex, fade); head.position.set(0, head.userData.lift || 0, .26); pivot.add(head); chassis.add(pivot);
   root.userData = { id, chassis, shell, pivot, head, wheels: parts, def, fade, toy, tags: Uint8Array.from(g.tags) };
   return root;
+}
+
+// wheels roll and steer. A fan goes round, and on five it goes round a lot
+export function turnWheels(u, dt, v, steer, { wob = 0, hard = false } = {}) {
+  for (const w of u.wheels) { if (w.fan) { w.roll = (w.roll || 0) + dt * (hard ? 38 : 12); w.mesh.rotation.z = w.roll; continue; } w.roll = (w.roll || 0) + v * dt / w.r; w.mesh.rotation.set(w.roll, w.front ? steer : 0, wob ? Math.sin(w.roll) * wob : 0, 'YXZ'); }
 }
 
 // Turn the face to the camera. A few degrees short of square-on, so the

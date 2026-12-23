@@ -1,14 +1,14 @@
 // Draws a round in the visitor parking. Like view.js it only looks: the rules never hear from it.
 import * as THREE from '../../vendor/three/three.module.js';
-import { buildArena, edge, SEAT, MIDDLE } from './arena.js';
+import { buildArena, edge, SEAT, MIDDLE, PAINT } from './arena.js';
 import { makeDamage, dentCar } from './damage.js';
 import { warm } from './warm.js';
-import { makeShards, makeBars, makeRings, makeStars, makeMarks, guard, hides, STAGE } from './effects.js';
-import { stareAt } from './racers.js';
+import { makeShards, makeBars, makeRings, makeStars, makeMarks, makeAim, guard, hides, STAGE } from './effects.js';
+import { stareAt, turnWheels } from './racers.js';
 import { withFade } from './heads.js';
 import { TILE as T } from './look.js';
 import { IDS } from '../sim/pets.js';
-import { RING, clear, floor, wall } from '../sim/arena.js';
+import { RING, HALF, clear, floor, wall } from '../sim/arena.js';
 import { TOP, LINE } from '../sim/wreck.js';
 import { DRIFT } from '../sim/race.js';
 
@@ -19,9 +19,9 @@ const STUFFING = { chair: ['#b4402f', '#93321f'], parcel: ['#d3a56a', T.cream, T
 const PETS_OUT = 4.4, GONE = 5.7;                                          // seconds a pet sits by its kart before it finds the wall, and the kart is swept up
 
 export async function createWreckView(c, breathe = async () => {}) {
-  const { renderer, scene, stage, mats, camera, chalk, puffs, shadows, items, lying, boxes, balls, vacs, flying, screams, rope, long, racer } = c;
+  const { renderer, scene, stage, mats, camera, chalk, puffs, shadows, items, lying, boxes, balls, vacs, flying, screams, rope, long, racer, foam } = c;
   const park = await buildArena(mats, c.logo, breathe); scene.add(park.root);
-  const harm = makeDamage(mats), shards = makeShards(scene), bars = makeBars(scene), rings = makeRings(scene), stars = makeStars(scene), marks = makeMarks(scene, 460);
+  const harm = makeDamage(mats), shards = makeShards(scene), bars = makeBars(scene), rings = makeRings(scene), stars = makeStars(scene), aim = makeAim(scene), marks = makeMarks(scene, 460);
   const pieces = Array.from({ length: 18 }, () => { const m = new THREE.Mesh(items.tape.geometry, mats.toy); m.visible = false; scene.add(m); return m; });
   const lineMat = new THREE.MeshBasicMaterial({ color: T.ink, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), lines = new Map(), seats = edge(SEAT.out);
   // everything a kart might need, made before the first hit
@@ -39,8 +39,8 @@ export async function createWreckView(c, breathe = async () => {}) {
   let race = null, rec = [], you = null, cam = null, shake = 0, calmT = 0, now0 = 0, was = [], taken = []; const kick = { x: 0, z: 0, vx: 0, vz: 0 }, feel = { hold: 0, slow: 0, rate: .3 };
 
   function start(r) {
-    race = r; you = r.you >= 0 ? r.karts[r.you] : r.karts[0]; park.root.visible = true; stage.aim(0, 0, 52); renderer.shadowMap.needsUpdate = true;
-    marks.clear(); shards.clear(); stars.clear(); taken = []; for (const m of lines.values()) { scene.remove(m); m.geometry.dispose(); } lines.clear(); for (const m of pieces) m.visible = false;
+    race = r; you = r.you >= 0 ? r.karts[r.you] : r.karts[0]; park.root.visible = true; stage.aim(0, 0, HALF + 22); renderer.shadowMap.needsUpdate = true;
+    marks.clear(); shards.clear(); stars.clear(); aim.clear(); taken = []; for (const m of lines.values()) { scene.remove(m); m.geometry.dispose(); } lines.clear(); for (const m of pieces) m.visible = false;
     rec = r.karts.map((k) => {
       const m = racer(k.id, k.i === r.you), kit = prep(m), u = m.userData; m.visible = true; m.scale.setScalar(1); u.shell.geometry = harm.shell(m, 0); u.shell.visible = true; u.pivot.position.set(...u.def.neck); u.fade.value = kit.fade.value = 1; kit.can.visible = kit.tape.visible = kit.heap.visible = false;
       return { m, u, kit, stage: 0, x: k.x, y: k.y, z: k.z, H: k.H, h: k.h, lx: 0, lz: 0, flip: 0, cx: k.x, cy: k.y, cz: k.z, ch: k.h, cH: k.H, tilt: 0, rear: 0, sag: 0, sq: 0, vsq: 0, roll: 0, lean: 0, headS: 1, hp: k.hp, hit: 0, puff: 0, smoke: 0, long: 0, out: null, top: u.def.neck[1] + u.head.position.y + u.head.userData.halfHeight };
@@ -48,7 +48,7 @@ export async function createWreckView(c, breathe = async () => {}) {
     park.cars.forEach((q) => { q.mesh.geometry.attributes.position.array.set(q.fresh); dentCar(q.mesh, 99, 99, 99, 0); q.lamps.visible = false; });
     boxes.count = r.boxes.length; r.boxes.forEach(b => { b.pop = 1; }); was = r.cars.map(o => [o.x, o.z, o.H]); cam = null; shake = 0; feel.hold = feel.slow = 0; kick.x = kick.z = kick.vx = kick.vz = 0; park.zone.visible = false;
   }
-  function stop() { park.root.visible = false; for (const m of lines.values()) scene.remove(m); lines.clear(); marks.clear(); shards.clear(); stars.clear(); bars.begin(camera); bars.end(); rings.begin(); rings.end(); for (const m of pieces) m.visible = false; for (const r of rec) { const { u, kit, m } = r; u.shell.geometry = harm.shell(m, 0); u.pivot.position.set(...u.def.neck); m.quaternion.identity(); u.chassis.rotation.set(0, 0, 0); for (const w of u.wheels) { w.mesh.visible = true; } kit.can.visible = kit.tape.visible = kit.heap.visible = false; } race = null; rec = []; }
+  function stop() { park.root.visible = false; aim.clear(); for (const m of lines.values()) scene.remove(m); lines.clear(); marks.clear(); shards.clear(); stars.clear(); bars.begin(camera); bars.end(); rings.begin(); rings.end(); for (const m of pieces) m.visible = false; for (const r of rec) { const { u, kit, m } = r; u.shell.geometry = harm.shell(m, 0); u.pivot.position.set(...u.def.neck); m.quaternion.identity(); u.chassis.rotation.set(0, 0, 0); for (const w of u.wheels) { w.mesh.visible = true; } kit.can.visible = kit.tape.visible = kit.heap.visible = false; } race = null; rec = []; }
   const before = () => { race.karts.forEach((k, i) => { const r = rec[i]; r.x = k.x; r.y = k.y; r.z = k.z; r.H = k.H; r.h = k.h; r.lx = k.lx; r.lz = k.lz; r.flip = k.flip; }); race.cars.forEach((o, i) => { was[i][0] = o.x; was[i][1] = o.z; was[i][2] = o.H; }); };
 
   /* ---------- things that happen ---------- */
@@ -57,7 +57,7 @@ export async function createWreckView(c, breathe = async () => {}) {
   const freeze = (s) => { feel.hold = Math.max(feel.hold, s); }, slow = (s, rate) => { if (feel.slow <= 0 || rate <= feel.rate) feel.rate = rate; feel.slow = Math.max(feel.slow, s); };
   function event(e) {
     const k = e.k >= 0 ? race.karts[e.k] : null, r = k && rec[e.k], mine = k === you, by = e.by >= 0 ? race.karts[e.by] : null, yours = by === you, live = race.you >= 0, ours = live && (mine || yours);
-    const X = e.x ?? k?.x, Z = e.z ?? k?.z, near = X == null || Math.hypot(X - you.x, Z - you.z) < 42; if (!near && e.type !== 'stage' && e.type !== 'wreck' && e.type !== 'alarm') return; const y = k ? k.y : 0;
+    const X = e.x ?? k?.x, Z = e.z ?? k?.z, near = X == null || Math.hypot(X - you.x, Z - you.z) < 54; if (!near && e.type !== 'stage' && e.type !== 'wreck' && e.type !== 'alarm') return; const y = k ? k.y : 0;
     switch (e.type) {
       case 'go': for (const q of race.karts) puffs.burst(q.x, .3, q.z, 3, { col: T.cream, r: .3, sp: 2 }); break;
       case 'burst': puffs.burst(k.x - Math.sin(k.H) * 1.2, y + .4, k.z - Math.cos(k.H) * 1.2, 5 + e.n * 2, { cols: [STAGE[e.n], T.white], r: .28 + e.n * .05, sp: 4, up: 2.5 }); r.vsq = -3; break;
@@ -74,8 +74,11 @@ export async function createWreckView(c, breathe = async () => {}) {
         puffs.burst(X, y + .5, Z, Math.round(3 + s * 5), { cols: [T.cream, T.white], r: .18 + s * .16, sp: 4 + s * 4, up: 1.6 }); star(X, y + 1.15, Z, 1.5 + s * 2.6); r.vsq -= 2 + s * 5; r.hit = 1; r.headS = 1 + s * .16; if (by) rec[e.by].vsq -= 1.5 + s * 2;
         if (ours) { jolt((mine ? .16 : .1) + s * .34, mine ? nx : nx * .5, mine ? nz : nz * .5); if (n > 7) freeze(.025 + s * .055); if (yours && e.over && now0 > calmT) { calmT = now0 + 7; slow(.2, .32); } } break;
       }
+      case 'flung': puffs.burst(k.x, y + 1, k.z, 10, { cols: ['#fbd34a', T.white, T.pink], r: .26, sp: 7, up: 4, g: 8 }); star(k.x, y + 1.4, k.z, 3.4); r.vsq = -5; r.hit = 1; if (ours) { jolt(mine ? .42 : .2, e.nx * .8, e.nz * .8); freeze(.04); } break;
+      case 'signed': r.vsq = -5; puffs.burst(k.x, y + 1.5, k.z, 9, { cols: [T.white, T.royal], r: .2, sp: 5, up: 4, g: 8 }); if (mine) jolt(.24); break;
+      case 'blown': puffs.burst(k.x, y + .8, k.z, 5, { cols: [T.white, T.sky], r: .2, sp: 6, up: 1.5 }); r.hit = 1; if (mine) jolt(.2); break;
       case 'squash': r.vsq = -8; puffs.burst(k.x, y + 1.4, k.z, 6, { col: T.white, r: .22, sp: 5 }); if (ours) jolt(.3); break;
-      case 'alarm': { const q = race.cars[e.n], d = park.cars[e.n], dx = X - q.x, dz = Z - q.z, col = [T.white, T.lavender, '#a7adba', T.pink, T.sky, T.coral][e.n]; dentCar(d.mesh, clamp(dx * q.c - dz * q.s, -1.3, 1.3), .85, clamp(dx * q.s + dz * q.c, -2.75, 2.75), .34, e.roof); d.hit = 1; shards.burst(X, e.roof ? 1.7 : 1, Z, e.roof ? 16 : 9, { paint: [col, T.white, '#a9daf6', '#a9daf6'], sp: 5, up: 6, size: .8 }); star(X, e.roof ? 2 : 1.2, Z, 2.6); if (mine) { jolt(e.roof ? .34 : .2); freeze(.03); } break; }
+      case 'alarm': { const q = race.cars[e.n], d = park.cars[e.n], dx = X - q.x, dz = Z - q.z, col = PAINT[e.n] || '#a7adba'; dentCar(d.mesh, clamp(dx * q.c - dz * q.s, -1.3, 1.3), .85, clamp(dx * q.s + dz * q.c, -2.75, 2.75), .34, e.roof); d.hit = 1; shards.burst(X, e.roof ? 1.7 : 1, Z, e.roof ? 16 : 9, { paint: [col, T.white, '#a9daf6', '#a9daf6'], sp: 5, up: 6, size: .8 }); star(X, e.roof ? 2 : 1.2, Z, 2.6); if (mine) { jolt(e.roof ? .34 : .2); freeze(.03); } break; }
       case 'smash': shards.burst(X, .7, Z, 7, { paint: STUFFING[e.kind], sp: 3 + e.v * .3, up: 5, size: .9 }); puffs.burst(X, .4, Z, 4, { cols: e.kind === 'bucket' ? [T.sky, T.white] : [T.cream], r: .2, sp: 4, g: e.kind === 'bucket' ? 9 : 0 }); if (mine) jolt(.07); break;
       case 'stage': puffs.burst(k.x, y + 1, k.z, 7, { cols: [T.white, '#8e95a8'], r: .3, sp: 5, up: 3 }); if (mine) jolt(.24); break;
       case 'mend': if (e.n > 4) puffs.burst(k.x, y + .8, k.z, 8, { cols: [T.white, T.cream, T.sky], r: .2, sp: 4, up: 4 }); r.headS = 1.12; break;
@@ -86,7 +89,7 @@ export async function createWreckView(c, breathe = async () => {}) {
       }
       case 'last': slow(1.1, .25); puffs.burst(k.x, y + 1, k.z, 14, { cols: [T.pink, T.sky, T.tan, T.lavender], r: .22, sp: 7, up: 7, g: 11, life: 1 }); break;
       case 'splash': puffs.burst(X, y + 1, Z, 18, { cols: ['#8fcdf2', T.sky, T.white], r: .3, sp: 8, up: 6, g: 13, life: .7 }); if (mine) jolt(.2); break;
-      case 'hit': puffs.burst(k.x, y + .9, k.z, 10, { cols: e.how === 'poop' ? [T.brown, '#7d4027'] : e.how === 'ball' ? [T.white, T.cream] : [T.slate, T.white], r: .3, sp: 6, up: 4, g: 9 }); shards.burst(k.x, y + .9, k.z, 6, { paint: harm.paint(r.m), sp: 5 }); if (mine) jolt(.36); break;
+      case 'hit': puffs.burst(k.x, y + .9, k.z, 10, { cols: e.how === 'poop' ? [T.brown, '#7d4027'] : e.how === 'ball' ? [T.white, T.cream] : e.how === 'soap' ? [T.white, '#cfe6fa', T.sky] : [T.slate, T.white], r: .3, sp: 6, up: 4, g: 9 }); shards.burst(k.x, y + .9, k.z, 6, { paint: harm.paint(r.m), sp: 5 }); if (mine) jolt(.36); break;
       case 'blocked-hit': puffs.burst(k.x, y + 1.8, k.z, 8, { cols: [T.white, T.royal], r: .24, sp: 6, up: 4, g: 9 }); break;
       case 'reflect': puffs.burst(X, y + 1, Z, 9, { cols: [T.white, '#b4402f', T.tan], r: .24, sp: 7, up: 3 }); star(X, y + 1.2, Z, 2.6); break;
       case 'shoved': puffs.burst(k.x, y + .4, k.z, 4, { col: T.cream, r: .28, sp: 4 }); r.hit = 1; if (mine) jolt(.3); break;
@@ -128,7 +131,7 @@ export async function createWreckView(c, breathe = async () => {}) {
     r.rear += ((k.wind > 0 ? -.34 + Math.sin(now * 70) * .05 : k.dash > 0 ? .09 : 0) - r.rear) * Math.min(1, dt * (k.wind > 0 ? 11 : 16));
     const b = u.chassis; b.position.y = Math.abs(Math.sin(now * 17 + k.i * 2)) * (.01 + bad * .012) * rush; b.rotation.z = r.roll - side * .62 + (bad > 1 ? Math.sin(now * 21 + k.i) * .014 * bad * rush : 0) + (k.zoom > 0 ? Math.sin(now * 40) * .05 : 0); b.rotation.x = ahead * .62 + (k.boost > 0 || k.zoom > 0 ? -.07 : 0) + r.rear; b.scale.set(1 - r.sq * .45, 1 + r.sq, 1 - r.sq * .45);
     r.sag += ((k.id === 'dachshund' && bad > 2 ? 1 : 0) - r.sag) * Math.min(1, dt * 9); b.position.y -= r.sag * .14; b.rotation.x -= r.sag * .12;      // no wheels left at the back, so that board drags
-    for (const w of u.wheels) { w.mesh.visible = !(w.n && w.n <= bad); w.roll = (w.roll || 0) + (k.vx * s + k.vz * co) * dt / w.r; w.mesh.rotation.set(w.roll, w.front ? k.steer * .42 : 0, bad > 2 ? Math.sin(w.roll) * .14 : 0, 'YXZ'); }
+    for (const w of u.wheels) w.mesh.visible = !(w.n && w.n <= bad); turnWheels(u, dt, k.vx * s + k.vz * co, k.steer * .42, { wob: bad > 2 ? .14 : 0, hard: k.id === 'cocker' && k.active > 0 });
     kit.can.visible = k.can > 0; kit.tape.visible = k.taped > 0; u.cone.visible = k.cone;
     // long: nose to tail across half the parking, going round
     const lon = k.id === 'dachshund' && k.active > 0; r.long += ((lon ? 1 : 0) - r.long) * Math.min(1, dt * 9); const L = r.long > .03 && k.id === 'dachshund'; u.shell.visible = !L; if (L) for (const w of u.wheels) w.mesh.visible = false;
@@ -149,6 +152,9 @@ export async function createWreckView(c, breathe = async () => {}) {
     else if (k.drift) { r.puff = mine ? .035 : .07; let n = 0; while (n < 3 && k.held >= DRIFT[n]) n++; for (const s of [-1, 1]) puffs.add(bx + lx * s, y + .18, bz + lz * s, { vy: .9 + n * .4, r: .17 + n * .05, life: .34 + n * .04, col: n ? STAGE[n] : T.cream, grow: 1.6 }); }
     else if (k.ground === 1 && k.v > 4) { r.puff = .045; puffs.add(bx, y + .2, bz, { vx: (Math.random() - .5) * 6, vz: (Math.random() - .5) * 6, vy: 4, g: 12, r: .22, life: .45, col: Math.random() < .5 ? T.sky : T.white }); }
     else if (skid && Math.abs(k.slip) > 5) { r.puff = .05; puffs.add(bx + lx * (Math.random() - .5) * 2, y + .2, bz + lz * (Math.random() - .5) * 2, { vy: .8, r: .22, life: .5, col: T.cream, grow: 1.8 }); }
+    else if (k.id === 'cocker' && k.active > 0) { r.puff = .025; const a = k.h + (Math.random() - .5) * .6, v = 15 + Math.random() * 9; puffs.add(x + Math.sin(k.h) * 1.7, y + .7 + Math.random() * .9, z + Math.cos(k.h) * 1.7, { vx: Math.sin(a) * v + k.vx, vz: Math.cos(a) * v + k.vz, vy: .3, r: .14 + Math.random() * .12, life: .55, col: Math.random() < .6 ? T.white : T.sky, grow: 1.4 }); }
+    else if (k.id === 'poodle' && k.active > 0) { r.puff = .05; puffs.add(x + (Math.random() - .5) * 2, y + 1.3, z + (Math.random() - .5) * 2, { vx: k.vx * .4, vz: k.vz * .4, vy: 2.4 + Math.random() * 1.6, r: .14 + Math.random() * .14, life: .8, col: Math.random() < .5 ? T.white : '#cfe6fa', grow: .7 }); }
+    else if (k.id === 'rottweiler' && k.active > 0) { r.puff = .05; const a = Math.random() * 6.283; puffs.add(x + Math.sin(a) * 1.5, y + .5, z + Math.cos(a) * 1.5, { vx: Math.sin(a) * 6, vz: Math.cos(a) * 6, vy: 3, g: 7, r: .22, life: .42, col: Math.random() < .5 ? '#d3202a' : T.white }); }
     else if (k.id === 'indie' && k.active > 0) { r.puff = .06; puffs.add(bx, y + .3, bz, { ...back, vy: 1.6, r: .2, life: .45, col: T.tan }); }
   }
   // no kart. It sits, and it looks at you
@@ -170,7 +176,7 @@ export async function createWreckView(c, breathe = async () => {}) {
     for (const o of race.loose) {
       const grow = Math.min(1, o.age * 4), arc = o.age < .62 ? o.age / .62 : 1;
       if (o.kind === 'part') { const m = pieces[p++]; if (!m) continue; const q = racer(o.pet, false), geo = harm.bit(q, o.piece || 1); m.geometry = geo; m.visible = true; m.position.set(lerp(o.fx, o.x, arc), o.y + geo.userData.rest + .12 + (arc < 1 ? Math.sin(arc * Math.PI) * 3.4 : Math.sin(now * 3 + o.id) * .08 + .1), lerp(o.fz, o.z, arc)); m.rotation.set(arc < 1 ? o.age * 9 : 0, arc < 1 ? o.age * 7 : now * 1.1 + o.id, 0); shadows.add(m.position.x, o.y, m.position.z, 0, 0, .7, .7); if (arc === 1) rings.add(o.x, o.y, o.z, 1.25 + Math.sin(now * 5) * .06); continue; }
-      const m = lying[o.kind]?.[used[o.kind]++]; if (!m) continue; const hop = o.age < .5 ? Math.sin(o.age * 2 * Math.PI) * 1.2 : 0; m.visible = true; m.position.set(lerp(o.fx ?? o.x, o.x, arc), o.y + hop + ({ ball: .45, cone: 1, can: .8, tape: .75 }[o.kind] || 0), lerp(o.fz ?? o.z, o.z, arc)); m.rotation.y = o.kind === 'poop' ? o.id : now * 1.6; m.rotation.x = o.kind === 'cone' ? -.5 : 0; m.scale.setScalar((o.kind === 'poop' ? 1.05 : o.kind === 'cone' ? .8 : .95) * (.3 + .7 * grow)); shadows.add(m.position.x, o.y, m.position.z, 0, 0, .6, .6); if (o.kind !== 'poop' && arc === 1) rings.add(o.x, o.y, o.z, 1.05);
+      const m = lying[o.kind]?.[used[o.kind]++]; if (!m) continue; if (o.kind === 'soap') { foam(m, o, 11); continue; } const hop = o.age < .5 ? Math.sin(o.age * 2 * Math.PI) * 1.2 : 0; m.visible = true; m.position.set(lerp(o.fx ?? o.x, o.x, arc), o.y + hop + ({ ball: .45, cone: 1, can: .8, tape: .75 }[o.kind] || 0), lerp(o.fz ?? o.z, o.z, arc)); m.rotation.y = o.kind === 'poop' ? o.id : now * 1.6; m.rotation.x = o.kind === 'cone' ? -.5 : 0; m.scale.setScalar((o.kind === 'poop' ? 1.05 : o.kind === 'cone' ? .8 : .95) * (.3 + .7 * grow)); shadows.add(m.position.x, o.y, m.position.z, 0, 0, .6, .6); if (o.kind !== 'poop' && arc === 1) rings.add(o.x, o.y, o.z, 1.05);
     }
     for (; p < pieces.length; p++) pieces[p].visible = false; for (const n in lying) for (let i = used[n]; i < lying[n].length; i++) lying[n][i].visible = false;
     balls.forEach((m, i) => { const b = race.balls[i]; m.visible = !!b; if (b) { m.position.set(b.x, b.y, b.z); m.rotation.x += dt * 12; shadows.add(b.x, floor(b.x, b.z), b.z, 0, 0, .5, .5); } });
@@ -185,7 +191,7 @@ export async function createWreckView(c, breathe = async () => {}) {
     const at = {}; for (const n in park.kinds) at[n] = 0;
     for (const q of race.stuff) { const m = park.kinds[q.kind], up = Math.abs(Math.cos(q.tip)), mid = lerp({ chair: .5, parcel: .5, plant: .4, board: .1, tyre: .55, bucket: .3 }[q.kind], MIDDLE[q.kind], up); AX.set(Math.cos(q.dir), 0, -Math.sin(q.dir)); Q.setFromAxisAngle(U, q.h).premultiply(Q2.setFromAxisAngle(AX, q.tip)); m.setMatrixAt(at[q.kind]++, M.compose(V.set(q.x, q.y + mid, q.z), Q, S3.set(1, 1, 1))); shadows.add(q.x, floor(q.x, q.z), q.z, 0, 0, q.r + .06, q.r + .06); }
     for (const n in park.kinds) park.kinds[n].instanceMatrix.needsUpdate = true;
-    const zu = park.zone.material.uniforms; park.zone.visible = race.ring < 40.5; zu.r.value = race.ring; zu.t.value = now; zu.hot.value += ((you.beyond > 0 ? 1 : 0) - zu.hot.value) * Math.min(1, dt * 6);
+    const zu = park.zone.material.uniforms; park.zone.visible = race.ring < RING.big - .5; zu.r.value = race.ring; zu.t.value = now; zu.hot.value += ((you.beyond > 0 ? 1 : 0) - zu.hot.value) * Math.min(1, dt * 6);
     const w = race.cow; park.cow.position.set(w.x, Math.abs(Math.sin(now * 13)) * Math.min(1, w.moo || 0) * .07, w.z); park.cow.rotation.y = w.h; shadows.add(w.x, 0, w.z, 0, 0, 1.7, 1.9);
   }
 
@@ -215,9 +221,10 @@ export async function createWreckView(c, breathe = async () => {}) {
     rec.forEach((r, i) => {
       const k = race.karts[i], want = r.out ? 0 : k.spin > 0 || k.daze > 0 ? Math.sin(now * 13 + i) * .26 : k.stop > 0 ? .3 : -k.drift * .17 - k.steer * .05 + (k.zoom > 0 ? Math.sin(now * 32 + 1) * .14 : 0) + (r.hit > 0 ? Math.sin(now * 30) * .16 * r.hit : 0); r.lean += (want - r.lean) * Math.min(1, dt * 10); stareAt(r.m, camera, { lean: r.lean, off: i % 2 ? .2 : -.2 });
       const dx = r.cx - camera.position.x, dz = r.cz - camera.position.z, deep = Math.max(.1, (dx * ux + dz * uz) / ud), side = Math.abs(dx * uz - dz * ux) / ud * ud / deep, behind = ud - deep, show = i === you.i ? 1 : deep < 3 ? 0 : Math.max(clamp((1.35 - behind) / .7, 0, 1), clamp((side - 1.2 - 1.1 * ud / deep) / .6, 0, 1), r.out ? 0 : .16); r.u.fade.value += (show - r.u.fade.value) * Math.min(1, real * 14); if (r.u.fade.value > .995) r.u.fade.value = 1; r.m.visible = r.u.fade.value > .02;
-      if (i !== you.i && !r.out && r.hp < 99.5 && !hides(r.cx, r.cy + r.top + .45, r.cz, .7) && r.u.fade.value > .7 && Math.hypot(r.cx - y.cx, r.cz - y.cz) < 34) bars.add(r.cx, r.cy + r.top + .45, r.cz, 1.9, .2, clamp(r.hp / 100, 0, 1), r.hit > .55 ? '#ffffff' : k.hp > 50 ? T.white : k.hp > 25 ? '#fbc65a' : '#e5533d', camera);
+      if (i !== you.i && !r.out && r.hp < 99.5 && !hides(r.cx, r.cy + r.top + .45, r.cz, .7) && r.u.fade.value > .7 && Math.hypot(r.cx - y.cx, r.cz - y.cz) < 46) bars.add(r.cx, r.cy + r.top + .45, r.cz, 1.9, .2, clamp(r.hp / 100, 0, 1), r.hit > .55 ? '#ffffff' : k.hp > 50 ? T.white : k.hp > 25 ? '#fbc65a' : '#e5533d', camera);
     }); bars.end();
-    { const w = race.cow, dx = w.x - camera.position.x, dz = w.z - camera.position.z, deep = (dx * ux + dz * uz) / ud, side = Math.abs(dx * uz - dz * ux) / ud, show = deep > ud + .6 || side > 1.2 + 2.6 * Math.max(.2, deep) / ud ? 1 : .12; park.cowFade.value += (show - park.cowFade.value) * Math.min(1, real * 14); }
+    { const o = race.you >= 0 && !you.out && t >= 0 && !race.over && you.lock >= 0 ? rec[you.lock] : null; aim.tick({ x: y.cx, z: y.cz }, o && { x: o.cx, z: o.cz, top: o.cy + o.top }, you.lock, !(you.rest > 0) && !you.item && !(you.dash > 0), real, now, floor, camera); }
+    { const w = race.cow, dx = w.x - camera.position.x, dz = w.z - camera.position.z, deep = (dx * ux + dz * uz) / ud, side = Math.abs(dx * uz - dz * ux) / ud, cs = Math.sin(w.h) * uz / ud - Math.cos(w.h) * ux / ud, wide = Math.abs(cs) * 2.7 + 1.0, show = deep > ud + .6 + Math.sqrt(Math.max(0, 1 - cs * cs)) * 2 || side > wide + 1.3 * Math.max(.2, deep) / ud ? 1 : .12; park.cowFade.value += (show - park.cowFade.value) * Math.min(1, real * 14); }
     stage.rideWith(camera, y.cx, y.cy, y.cz); return chalk.render(scene, camera);
   }
   // where on the screen somebody is: x, y from 0 to 1, and whether you can see them

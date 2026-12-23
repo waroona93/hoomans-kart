@@ -2,7 +2,7 @@
 import { createView } from './render/view.js';
 import { Race, DT } from './sim/race.js';
 import { Wreck } from './sim/wreck.js';
-import { PETS, IDS, ITEMS } from './sim/pets.js';
+import { PETS, IDS, ITEMS, deal } from './sim/pets.js';
 import { Recorder, encode, decode, encodeScore, decodeScore, cleanName, NAME_MAX } from './sim/ghost.js';
 import { makeInput } from './ui/input.js';
 import { makeSound } from './ui/sound.js';
@@ -16,14 +16,16 @@ const $ = (s) => document.querySelector(s), body = document.body, el = (t, o = {
 const store = { get(k, d) { try { return localStorage.getItem('kart.' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('kart.' + k, v); } catch {} } };
 const coarse = () => matchMedia('(pointer: coarse)').matches || input.touched;
 const sound = makeSound(), input = makeInput($('#pad'), $('#knob'));
-let view, hud, mode = 'load', pet = IDS.includes(store.get('pet')) ? store.get('pet') : IDS[Math.floor(Math.random() * 8)], race = null, rec = null, me = null, acc = 0, last = 0, paused = false, endAt = 0, lastRun = null, beeped = 9, ghost = null, room = null, fpsOn = false, taps = [], runs = +store.get('runs', 0) || 0, wrecks = +store.get('wrecks', 0) || 0, kind = store.get('kind') === 'wreck' ? 'wreck' : 'race', score = null, wanted = false;
-const learned = { steer: false, item: store.get('knowsItem') === '1', power: store.get('knowsPower') === '1', drift: store.get('knowsDrift') === '1' };
+let view, hud, mode = 'load', pet = IDS.includes(store.get('pet')) ? store.get('pet') : IDS[Math.floor(Math.random() * IDS.length)], race = null, rec = null, me = null, acc = 0, last = 0, paused = false, endAt = 0, lastRun = null, beeped = 9, ghost = null, room = null, fpsOn = false, taps = [], runs = +store.get('runs', 0) || 0, wrecks = +store.get('wrecks', 0) || 0, kind = store.get('kind') === 'wreck' ? 'wreck' : 'race', score = null, wanted = false;
+const learned = { steer: false, back: false, item: store.get('knowsItem') === '1', power: store.get('knowsPower') === '1', drift: store.get('knowsDrift') === '1' };
 
 /* ---------- screens ---------- */
+let swapped = store.get('swap') === '1';                                // the two buttons, on the right instead
+const sides = (v) => { swapped = v; store.set('swap', v ? '1' : '0'); body.classList.toggle('swap', v); for (const b of document.querySelectorAll('.sides')) b.textContent = v ? 'put the buttons on the left' : 'left handed? put the buttons on the right'; };
 const SCREENS = ['load', 'menu', 'how', 'pause', 'end', 'share'];
 function show(...names) { for (const s of SCREENS) $('#' + s).hidden = !names.includes(s); }
 function go(next) {
-  mode = next; body.className = next === 'race' ? (kind === 'wreck' ? 'racing wrecking' : 'racing') : next === 'end' ? 'ending' : ''; $('#hud').hidden = next !== 'race'; input.on = next === 'race'; $('#tag').hidden = true;
+  mode = next; body.className = `${next === 'race' ? (kind === 'wreck' ? 'racing wrecking' : 'racing') : next === 'end' ? 'ending' : ''}${swapped ? ' swap' : ''}`; $('#hud').hidden = next !== 'race'; input.on = next === 'race'; input.back = kind === 'wreck'; $('#tag').hidden = true;
   if (next !== 'race') { sound.drive(null, 0); input.reset(); }
 }
 const low = (id) => PETS[id].name.toLowerCase(), a = (id) => { const n = low(id); return `${/^[aeiou]/i.test(n) ? 'an' : 'a'} ${n}`; };
@@ -37,18 +39,20 @@ function menu() {
 }
 const measureRoom = () => { const r = $('.room').getBoundingClientRect(); room = r.width && r.height ? { left: r.left, top: r.top, width: r.width, height: r.height } : null; };
 function pick(id, quiet) {
-  pet = id; store.set('pet', id); const p = PETS[id]; $('.who h2').textContent = p.name; $('.took').textContent = `took over ${p.took}.`; const q = kind === 'wreck' ? p.arena : p; $('.can b').textContent = q.power; $('.can span').textContent = q.does;
+  pet = id; store.set('pet', id); const p = PETS[id]; $('.who h2').textContent = p.name; fit(); $('.took').textContent = `took over ${p.took}.`; const q = kind === 'wreck' ? p.arena : p; $('.can b').textContent = q.power; $('.can span').textContent = q.does;
   for (const b of $('.tiles').children) { const on = b.dataset.pet === id; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; } if (!quiet) { sound.wake(); sound.tap(); } measureRoom();
 }
+// a long name gets smaller letters, never a second line
+function fit() { const h = $('.who h2'), r = document.createRange(); h.style.fontSize = ''; r.selectNodeContents(h); const w = r.getBoundingClientRect().width, full = h.parentElement.clientWidth; if (w > full && full) h.style.fontSize = `${(parseFloat(getComputedStyle(h).fontSize) * full / w * .985).toFixed(1)}px`; }
 function tiles() {
   for (const id of IDS) { const b = el('button'); b.dataset.pet = id; b.setAttribute('role', 'radio'); b.setAttribute('aria-label', PETS[id].name); b.append(el('img', { src: `./assets/tiles/${id}.webp`, alt: '', draggable: false })); b.onclick = () => pick(id); $('.tiles').append(b); }
 }
 function how() {
   const touch = coarse(), w = kind === 'wreck'; $('#how h2').textContent = w ? 'HOW TO WRECK' : 'HOW TO DRIVE'; $('#how .lead').textContent = w ? 'eight karts go in. the last one still driving wins.' : 'it accelerates by itself. the rest is on you.';
-  const rows = w ? [['side or back', 'ram them there. head on hurts you too.'], ['loose parts', 'drive over them. they fix you.'], ...(touch ? [['slide a thumb', 'steers. slide further to whip round.'], ['tap', 'lunges. or uses what you are holding.'], ['tap your pet', 'its power, once the frame is full.']] : [[['←', '→'], 'steer. hold ↓ as well to whip round.'], [['SPACE'], 'lunge. or use what you are holding.'], [['F'], "your pet's power, once the frame is full."]])] : touch ? [['slide a thumb', 'steers. start anywhere.'], ['slide further', 'drifts. ease off for a boost.'], ['tap', 'uses what you are holding.'], ['tap your pet', 'its power, once the frame is full.']]
+  const rows = w ? [['side or back', 'ram them there. head on hurts you too.'], ['loose parts', 'drive over them. they fix you.'], ...(touch ? [['slide a thumb', 'steers. slide further to whip round.'], ['pull it down', 'brakes, then reverses.'], ['top button', 'lunges. or uses what you are holding.'], ['bottom button', "your pet's power, once the frame is full."]] : [[['←', '→'], 'steer. then hold ↓ as well to whip round.'], [['↓'], 'brakes, then reverses.'], [['SPACE'], 'lunge. or use what you are holding.'], [['F'], "your pet's power, once the frame is full."]])] : touch ? [['slide a thumb', 'steers. start anywhere.'], ['slide further', 'drifts. ease off for a boost.'], ['top button', 'uses what you are holding. so does a tap anywhere.'], ['bottom button', "your pet's power, once the frame is full."]]
     : [[['←', '→'], 'steer.'], [['↓'], 'hold in a corner to drift. let go for a boost.'], [['SPACE'], 'use what you are holding.'], [['F'], "your pet's power, once the frame is full."]];
   $('#how dl').replaceChildren(...rows.flatMap(([k, v]) => { const dt = el('dt'); if (Array.isArray(k)) dt.append(...k.map(t => el('kbd', { textContent: t }))); else dt.textContent = k; return [dt, el('dd', { textContent: v })]; }));
-  mode = 'how'; show('how'); $('#how .go').focus({ preventScroll: true });
+  $('#how .sides').hidden = !touch; mode = 'how'; show('how'); $('#how .go').focus({ preventScroll: true });
 }
 
 /* ---------- a race, or a wreck ---------- */
@@ -57,21 +61,28 @@ const breathe = async () => { do await new Promise(r => setTimeout(r, wanted ? 0
 async function begin(which = kind) {
   const card = which === 'wreck' ? 'howWreck' : 'how'; kind = which; store.set('kind', kind);
   sound.wake(); if (store.get(card) !== '1') { store.set(card, '1'); how(); return; }
-  if (kind === 'wreck' && !view.arena) { wanted = true; $('#load p').textContent = 'moving the cars.'; $('.bar').hidden = true; mode = 'load'; show('load'); await view.ready(breathe); }
-  // you start near the back, like everybody on their first day
-  const others = IDS.filter(i => i !== pet); for (let i = others.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [others[i], others[j]] = [others[j], others[i]]; }
-  const grid = [...others.slice(0, 5), pet, ...others.slice(5)], you = 5, q = new URLSearchParams(location.search), seed = +q.get('seed') || (Math.random() * 1e9) | 0;
-  race = kind === 'wreck' ? new Wreck({ grid, you, seed, level: easy() }) : new Race({ grid, you, seed }); me = race.karts[you]; rec = new Recorder(me); acc = 0; endAt = endIn = 0; beeped = 4; paused = false; learned.steer = false;
+  if (!view.full || (kind === 'wreck' && !view.arena)) {
+    wanted = true; $('#load p').textContent = view.full ? 'moving the cars.' : 'waking everyone up.'; $('.bar').hidden = true; mode = 'load'; show('load');
+    try { await view.all(breathe); if (kind === 'wreck') { $('#load p').textContent = 'moving the cars.'; await view.ready(breathe); } } catch { $('#load p').textContent = 'the internet went for a walk. press it again.'; await new Promise(r => setTimeout(r, 2400)); menu(); return; } finally { wanted = false; }
+  }
+  // eight of the fourteen, and you start near the back, like everybody on their first day
+  const you = 5, grid = deal(Math.random, pet, you), q = new URLSearchParams(location.search), seed = +q.get('seed') || (Math.random() * 1e9) | 0;
+  race = kind === 'wreck' ? new Wreck({ grid, you, seed, level: easy() }) : new Race({ grid, you, seed }); me = race.karts[you]; rec = new Recorder(me); acc = 0; endAt = endIn = 0; beeped = 4; paused = false; learned.steer = learned.back = false;
   tempo = 1; owed = loud = 0; soon = []; kidded.clear(); heard.clear(); input.reset(); view.start(race, { ghost }); hud.pet(pet, kind); hud.warn(false); show(); go('race'); view.gauge.hold = 2; last = 0;
 }
 // your first few wrecks are a little kinder
-const easy = () => [.62, .68, .74][wrecks] ?? .8;
-const HOWHIT = { ball: 'tennis ball', poop: 'nobody picked that up', vacuum: 'the vacuum found you.', oops: 'that was the tuxedo cat. oops.' };
+const easy = () => [.66, .74, .82][wrecks] ?? .92;
+const hitBy = (how, who) => !who ? 'your own. impressive.' : ({ ball: `tennis ball. from ${who}.`, poop: `${who} did not pick up.`, soap: `${who} is having a bath. you slid.`, tantrum: `you touched ${who}.` })[how] || 'the vacuum found you.';
 function happen(e) {
   if (e.k >= 0) e.pet = race.karts[e.k].id; const k = e.k >= 0 ? race.karts[e.k] : null, mine = k === me, by = e.by >= 0 && e.by !== me.i ? low(race.karts[e.by].id) : null;
   view.event(e); const d = k ? Math.hypot(k.x - me.x, k.z - me.z) : e.x != null ? Math.hypot(e.x - me.x, e.z - me.z) : 0; sound.event(e, mine, mine ? 1 : e.type === 'power' ? Math.max(.25, .8 - d / 120) : Math.max(0, .55 - d / 45));
   if (mine) switch (e.type) {
-    case 'hit': hud.toast(e.by === me.i ? 'your own. impressive.' : e.how === 'ball' ? `tennis ball. from the ${by}.` : e.how === 'poop' ? `the ${by} did not pick up.` : HOWHIT[e.how], 2); break;
+    case 'hit': hud.toast(hitBy(e.how, by && `the ${by}`), 2); break;
+    case 'signed': hud.toast('the german shepherd needs you to sign in. name, flat, time.', 2.2); break;
+    case 'sat': hud.toast('the great dane sat on you. it thinks it is small.', 2.2); break;
+    case 'blown': hud.toast('the cocker spaniel has the fan on five.', 2); break;
+    case 'pole': hud.toast(e.strong ? 'that was the barrier.' : 'all vehicles must stop. you did.', 2); break;
+    case 'ramp': if (once('ramp')) hud.toast('nobody said you could do that.'); break;
     case 'blocked-hit': hud.toast('the cone worked.'); break;
     case 'crossed': hud.toast('a black cat crossed here. you stop.', 2); break;
     case 'oops': hud.toast(`the ${low('tuxedo')} dropped your ${ITEMS[e.item].toLowerCase().replace('the ', '')}.`, 2); break;
@@ -89,7 +100,7 @@ function happen(e) {
 function finish() { hud.hint(''); endAt = race.t + 2.9; lastRun = { pet, time: me.done, place: me.place, list: rec.list, ghost }; runs++; store.set('runs', runs); hud.slam(['FIRST', 'SECOND', 'THIRD', 'FOURTH', 'FIFTH', 'SIXTH', 'SEVENTH', 'LAST'][me.place - 1], 2.4); }
 function hints() {
   if (me.done) return; const t = coarse(); if (Math.abs(me.in.steer) > .3) learned.steer = true;
-  hud.hint(race.t < 5 && !learned.steer && runs < 2 ? (t ? 'slide a thumb to steer' : '← → to steer') : me.item && !learned.item && race.t > 1 ? (t ? 'tap to use it' : 'space to use it') : me.power >= 1 && !learned.power ? (t ? 'tap your pet' : 'F for its power') : race.t > 9 && race.t < 30 && !learned.drift && runs < 3 ? (t ? 'slide further to drift. ease off for a boost.' : 'hold ↓ in a corner to drift. let go for a boost.') : '');
+  hud.hint(race.t < 5 && !learned.steer && runs < 2 ? (t ? 'slide a thumb to steer' : '← → to steer') : me.item && !learned.item && race.t > 1 ? (t ? 'tap the box to use it' : 'space to use it') : me.power >= 1 && !learned.power ? (t ? 'tap your pet for its power' : 'F for its power') : race.t > 9 && race.t < 30 && !learned.drift && runs < 3 ? (t ? 'slide further to drift. ease off for a boost.' : 'hold ↓ in a corner to drift. let go for a boost.') : '');
 }
 
 /* ---------- what a wreck says and does ---------- */
@@ -106,9 +117,12 @@ function crash(e) {
     case 'ram': hud.ouch(e.n); buzz(e.n > 20 ? 45 : 20); if (e.n > 16 && who) tell(`${who}, ${from(e)}.`, 2); break;
     case 'slam': hud.ouch(e.n); buzz(35); tell(e.what === 'car' ? 'that was a parked car.' : e.what === 'pillar' ? 'that was a pillar.' : 'that was the wall.', 2); break;
     case 'cow': tell('the cow was here first.', 2); break;
-    case 'squash': hud.ouch(22); buzz(50); tell(`${who || 'somebody'} landed on you.`, 3); break;
+    case 'squash': hud.ouch(22); buzz(50); tell(e.by >= 0 && race.karts[e.by].id === 'dane' ? 'the great dane sat on you. it thinks it is small.' : `${who || 'somebody'} landed on you.`, 3); break;
+    case 'flung': hud.ouch(18); buzz(50); tell('you touched the rottweiler.', 3); break;
+    case 'signed': tell('the german shepherd needs you to sign in. name, flat, time.', 3, 2.2); break;
+    case 'blown': tell('the cocker spaniel has the fan on five.', 3); break;
     case 'bat': hud.ouch(16); buzz(50); tell('that was the dachshund. all of it.', 3); break;
-    case 'hit': hud.ouch(10); buzz(30); tell(!who ? 'your own. impressive.' : e.how === 'ball' ? `tennis ball. from ${who}.` : e.how === 'poop' ? `${who} did not pick up.` : HOWHIT[e.how], 3); break;
+    case 'hit': hud.ouch(10); buzz(30); tell(hitBy(e.how, who), 3); break;
     case 'blocked-hit': tell('the cone worked.', 2); break;
     case 'crossed': tell('a black cat crossed here. you stop.', 3); break;
     case 'oops': tell(`the tuxedo cat dropped your ${ITEMS[e.item].toLowerCase().replace('the ', '')}.`, 3); break;
@@ -127,18 +141,19 @@ function crash(e) {
   } else if (ours) switch (e.type) {
     case 'ram': buzz(e.n > 20 ? 26 : 12); break;
     case 'reflect': hud.ouch(12); buzz(50); tell(`not today, says ${name}.`, 3); break;
-    case 'squash': buzz(30); tell(`you landed on ${name}.`, 3); break;
-    case 'hit': tell(e.how === 'ball' ? `tennis ball. straight into ${name}.` : e.how === 'poop' ? `${name} found it.` : `the vacuum found ${name}.`, 2); break;
+    case 'squash': buzz(30); tell(me.id === 'dane' ? `you sat on ${name}.` : `you landed on ${name}.`, 3); break;
+    case 'flung': buzz(26); tell(`${name} touched you. briefly.`, 2); break;
+    case 'hit': tell(({ ball: `tennis ball. straight into ${name}.`, poop: `${name} found it.`, soap: `${name} slid on your bath.` })[e.how] || `the vacuum found ${name}.`, 2); break;
     case 'wreck': buzz([50, 30, 80]); hud.slam(DOWN[me.wrecks], 1.5); tell(GONE[k.id], 4, 2.6); break;
   } else if (e.type === 'wreck') tell(who ? `${who} wrecked ${name}.` : `${name} wrecked itself.`, 2); else if (e.type === 'ring') tell('the white line is closing in. stay inside it.', 4, 3); else if (e.type === 'use' && e.item === 'vacuum') tell('somebody switched on the vacuum.', 1); else if (e.type === 'missed' && e.at === me.i) tell(`${name} missed.`, 1, 1.5);
   if (e.type === 'wreck' && !me.out && race.left === 2) { const o = race.karts.find(q => q !== me && !q.out); if (o) soon.push({ in: 1.9, text: `just you and the ${low(o.id)} now.` }); }
 }
 function over(big, small, secs) { hud.hint(''); hud.warn(false); soon = []; endIn = secs; wrecks++; store.set('wrecks', wrecks); hud.slam(big, 2.6); tell(small, 9, 4); }
 function pointers(dt) {
-  for (const q of soon) if ((q.in -= dt) <= 0) tell(q.text, 5, 2.6); soon = soon.filter(q => q.in > 0); if (me.out || race.over) return; const t = coarse(), far = me.beyond > .1; if (Math.abs(me.in.steer) > .3) learned.steer = true;
+  for (const q of soon) if ((q.in -= dt) <= 0) tell(q.text, 5, 2.6); soon = soon.filter(q => q.in > 0); if (me.out || race.over) return; const t = coarse(), far = me.beyond > .1; if (Math.abs(me.in.steer) > .3) learned.steer = true; if (me.in.back) learned.back = true;
   if (far && (whistled -= dt) <= 0) { whistled = .8; sound.whistle(); } if (!far) whistled = .8; hud.warn(far);
-  hud.hint(race.t < -.15 ? `${me.pet.arena.power.toLowerCase()}: ${me.pet.arena.does}` : far ? 'get back inside the line' : race.t < 5 && !learned.steer && wrecks < 2 ? (t ? 'slide a thumb to steer' : '← → to steer') : race.t > 1.2 && race.t < 12 && wrecks < 3 && !kidded.has('dash') && !me.item ? (t ? 'aim at someone and tap to lunge.' : 'aim at someone and hit space to lunge.') : me.item && !learned.item ? (t ? 'tap to use it' : 'space to use it') : me.power >= 1 && !learned.power ? (t ? 'tap your pet' : 'F for its power')
-    : wrecks < 3 && me.hp < 60 && !kidded.has('scrap') ? 'drive over loose parts to fix yourself.' : race.t > 12 && race.t < 28 && !learned.drift && wrecks < 3 ? (t ? 'slide further to whip round.' : 'hold ↓ in a turn to whip round.') : '');
+  hud.hint(race.t < -.15 ? `${me.pet.arena.power.toLowerCase()}: ${me.pet.arena.does}` : far ? 'get back inside the line' : race.t < 5 && !learned.steer && wrecks < 2 ? (t ? 'slide a thumb to steer' : '← → to steer') : race.t > 1.2 && race.t < 12 && wrecks < 3 && !kidded.has('dash') && !me.item ? (me.lock >= 0 ? (t ? 'that ring means you will hit them. tap the box.' : 'that ring means you will hit them. hit space.') : 'point yourself at someone.') : me.item && !learned.item ? (t ? 'tap the box to use it' : 'space to use it') : me.power >= 1 && !learned.power ? (t ? 'tap your pet for its power' : 'F for its power')
+    : wrecks < 3 && me.hp < 60 && !kidded.has('scrap') ? 'drive over loose parts to fix yourself.' : race.t > 14 && race.t < 26 && !learned.back && wrecks < 2 ? (t ? 'pull your thumb down to brake and reverse.' : 'hold ↓ to brake and reverse.') : race.t > 26 && race.t < 42 && !learned.drift && wrecks < 3 ? (t ? 'slide further to whip round.' : 'hold ↓ in a turn to whip round.') : '');
 }
 
 /* ---------- the booking photo ---------- */
@@ -219,19 +234,20 @@ sound.mute = store.get('mute') === '1'; muteIcon(); $('#mute').onclick = () => {
 for (const b of document.querySelectorAll('.modes .go')) b.onclick = () => begin(b.dataset.kind); $('#how .go').onclick = () => begin(); $('#pause .go').onclick = () => pause(false); $('#pause .quit').onclick = () => { paused = false; sound.sleep(false); menu(); };
 $('.again').onclick = () => begin(); $('.swap').onclick = menu; $('.acts .dare-btn').onclick = challenge; $('#share .back').onclick = () => { show('end'); mode = 'end'; };
 $('#share input').oninput = (e) => { const v = Array.from(e.target.value); if (v.length > NAME_MAX) e.target.value = v.slice(0, NAME_MAX).join(''); };
-$('.power').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); input.fire(); });
+for (const [name, act] of [['.power', 'fire'], ['.item', 'use']]) { const b = $(name); b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); b.classList.add('down'); input[act](); }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, () => b.classList.remove('down')); }
+sides(swapped); for (const b of document.querySelectorAll('.sides')) b.onclick = () => sides(!swapped);
 $('#menu .mark').addEventListener('click', () => { const t = performance.now(); taps = [...taps.filter(x => t - x < 2500), t]; if (taps.length >= 5) { taps = []; fpsOn = !fpsOn; $('#fps').hidden = !fpsOn; } });
-addEventListener('keydown', (e) => { if (e.metaKey || e.ctrlKey || e.altKey) return; sound.wake(); if (mode === 'race' && (e.code === 'Escape' || e.code === 'KeyP')) { pause(!paused); return; } if (input.key(e, true)) { e.preventDefault(); return; } if (mode === 'menu' && /^Arrow/.test(e.code)) { const d = e.code === 'ArrowRight' || e.code === 'ArrowDown' ? 1 : 7; pick(IDS[(IDS.indexOf(pet) + d) % 8]); e.preventDefault(); } else if (e.code === 'Enter' && document.activeElement?.tagName !== 'BUTTON' && document.activeElement?.tagName !== 'A') { if (mode === 'menu' || mode === 'end') begin(); } });
+addEventListener('keydown', (e) => { if (e.metaKey || e.ctrlKey || e.altKey) return; sound.wake(); if (mode === 'race' && (e.code === 'Escape' || e.code === 'KeyP')) { pause(!paused); return; } if (input.key(e, true)) { e.preventDefault(); return; } if (mode === 'menu' && /^Arrow/.test(e.code)) { const n = IDS.length, d = { ArrowRight: 1, ArrowLeft: n - 1, ArrowDown: 7, ArrowUp: n - 7 }[e.code]; pick(IDS[(IDS.indexOf(pet) + d) % n]); e.preventDefault(); } else if (e.code === 'Enter' && document.activeElement?.tagName !== 'BUTTON' && document.activeElement?.tagName !== 'A') { if (mode === 'menu' || mode === 'end') begin(); } });
 addEventListener('keyup', (e) => input.key(e, false)); addEventListener('blur', () => input.reset()); addEventListener('pointerdown', () => sound.wake(), { capture: true });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(true); sound.sleep(true); } else if (!paused) { sound.sleep(false); last = 0; } });
-addEventListener('resize', () => { if (view) { view.resize(); measureRoom(); if (mode === 'end') develop(); } }); for (const n of ['gesturestart', 'dblclick']) document.addEventListener(n, (e) => e.preventDefault());
+addEventListener('resize', () => { if (view) { view.resize(); fit(); measureRoom(); if (mode === 'end') develop(); } }); for (const n of ['gesturestart', 'dblclick']) document.addEventListener(n, (e) => e.preventDefault());
 const readLink = () => { const m = /^#([gw])=(.+)$/.exec(location.hash); ghost = m && m[1] === 'g' ? decode(m[2]) : null; score = m && m[1] === 'w' ? decodeScore(m[2]) : null; if (ghost) kind = 'race'; if (score) kind = 'wreck'; }; addEventListener('hashchange', () => { readLink(); if (mode === 'menu' || mode === 'end' || mode === 'share') menu(); });
 
 /* ---------- off we go ---------- */
 (async () => {
   readLink(); tiles();
-  try { await Promise.all([document.fonts.load('40px "Archivo Black"'), document.fonts.load('16px Archivo')]); view = await createView($('#game'), (p) => { $('.bar i').style.width = `${Math.round(p * 100)}%`; }); }
+  try { await Promise.all([document.fonts.load('40px "Archivo Black"'), document.fonts.load('16px Archivo')]); view = await createView($('#game'), (p) => { $('.bar i').style.width = `${Math.round(p * 100)}%`; }, pet); }
   catch (e) { console.error(e); $('#load p').textContent = 'this phone will not draw it. try another browser.'; return; }
-  view.onSheet = () => sound.sheet(); hud = makeHud($('#hud'), view.icons); body.classList.remove('loading'); menu(); requestAnimationFrame(loop); setTimeout(() => view.ready(breathe).catch(console.error), 900);
+  view.onSheet = () => sound.sheet(); hud = makeHud($('#hud'), view.icons); body.classList.remove('loading'); menu(); requestAnimationFrame(loop); setTimeout(() => view.ready(breathe).catch(() => {}), 150);
   if (new URLSearchParams(location.search).has('dev')) Object.assign(window, { kart: { view, IDS, begin, pick, menu, get race() { return race; }, get kind() { return kind; }, get score() { return score; }, get tempo() { return tempo; }, get me() { return me; }, get mode() { return mode; }, get run() { return lastRun; }, input, skip(t) { while (race.t < t && !me.done) { view.before(); if (!me.auto) input.read(me); race.step(); rec.step(race.t); for (const e of race.events) if (e.type === 'done' && e.k === me.i) finish(); race.events.length = 0; } } } });
 })();

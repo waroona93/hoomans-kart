@@ -6,20 +6,20 @@ import { HEADS } from '../data/heads-blocks.js';
 const DEPTH = 0.38;
 
 // paint the drawing over spread copies of itself, so the cut edge never shows a pale rim
-function bleed(img) {
+async function bleed(img, breathe) {
   const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
   const x = c.getContext('2d');
-  for (const r of [26, 18, 12, 8, 5, 3, 1.5]) for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; x.drawImage(img, Math.cos(a) * r, Math.sin(a) * r); }
+  for (const r of [26, 18, 12, 8, 5, 3, 1.5]) { for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; x.drawImage(img, Math.cos(a) * r, Math.sin(a) * r); } if (breathe) await breathe(); }
   x.drawImage(img, 0, 0);
   return c;
 }
 
 // The painted edge is the cut, so the alpha stays and only the colour is spread
-export async function loadFace(id, base = './') {
-  const img = new Image(); img.src = `${base}assets/faces-blocks/${id}.webp`; await img.decode();
+export async function loadFace(id, breathe) {
+  const img = new Image(); img.src = `./assets/faces-blocks/${id}.webp`; await img.decode();
   const w = img.naturalWidth, h = img.naturalHeight, c = document.createElement('canvas'); c.width = w; c.height = h;
   const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0); const a = x.getImageData(0, 0, w, h).data;
-  x.clearRect(0, 0, w, h); x.drawImage(bleed(img), 0, 0); const b = x.getImageData(0, 0, w, h).data, d = new Uint8Array(w * h * 4);
+  x.clearRect(0, 0, w, h); x.drawImage(await bleed(img, breathe), 0, 0); const b = x.getImageData(0, 0, w, h).data, d = new Uint8Array(w * h * 4);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const o = ((h - 1 - j) * w + i) * 4, k = (j * w + i) * 4; d[o] = b[k]; d[o + 1] = b[k + 1]; d[o + 2] = b[k + 2]; d[o + 3] = a[k + 3]; }
   const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
   return t;

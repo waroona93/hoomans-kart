@@ -8,11 +8,18 @@ export const OFF = {
   black: ['two flaps gone.', 'no back wall. very airy.', 'this is barely a box.'],
   persian: ['the top came off the armchair.', 'the armchair lost an arm.', 'the armchair lost its back.'],
   tuxedo: ['dinner is on the floor.', 'the handle is gone.', 'the tablecloth is gone.'],
+  golden: ['the handle came off.', 'your clothes are on the floor.', 'the lid is gone. it is a tray now.'],
+  shepherd: ['the register is gone. nobody was here.', 'the chair lost an arm.', 'the back came off. it is a stool now.'],
+  rottweiler: ['it dropped the bunny.', 'nobody can push it now.', 'the hood came off. it is getting sun.'],
+  cocker: ['it is unplugged. it has not noticed.', 'the front came off the fan.', 'no blades left. still warm in here.'],
+  poodle: ['the duck is gone.', 'the tap came off.', 'the bath lost its edge.'],
+  dane: ['the basket is gone. so is the flower.', 'no pedals. it was not using them.', 'the bell is gone. nobody will hear it now.'],
 };
 // you wrecked them. everybody is fine
 export const GONE = {
   indie: 'the indie is fine. the crate is not.', labrador: 'the labrador is eating the wreckage.', husky: 'the husky has a lot to say about this.', dachshund: 'the dachshund got out. it took a while.',
   ginger: 'the ginger cat blames the chair.', black: 'the black cat saw it coming.', persian: 'the persian will be writing to someone.', tuxedo: 'the tuxedo cat would like the bill.',
+  golden: 'the golden retriever thinks it won.', shepherd: 'the german shepherd took down your name.', rottweiler: 'the rottweiler would like the bunny back.', cocker: 'the cocker spaniel is still drying off.', poodle: 'the poodle is clean. that is something.', dane: 'the great dane is fine. the tricycle never was.',
 };
 export const DOWN = ['', 'ONE DOWN', 'TWO DOWN', 'THREE DOWN', 'FOUR DOWN', 'FIVE DOWN', 'SIX DOWN', 'ALL DOWN'];
 export const PLACED = ['LAST ONE LEFT', 'SECOND', 'THIRD', 'FOURTH', 'FIFTH', 'SIXTH', 'SEVENTH', 'WRECKED FIRST'];

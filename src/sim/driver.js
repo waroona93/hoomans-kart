@@ -1,6 +1,6 @@
 // The computer drivers. They look down the road, pick a lane, drift the real bends
 // and use what they are holding. Same rules, same kart as you.
-import { MAIN, PARK, LENGTH, ROAD, PARK_IN, PARK_OUT, PUDDLES, LIM, sample, wrap } from './track.js';
+import { MAIN, PARK, LENGTH, ROAD, PARK_IN, PARK_OUT, PUDDLES, LIM, LAWNS, GATE, JUMP, sample, wrap, height } from './track.js';
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const turnTo = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; else if (d < -Math.PI) d += Math.PI * 2; return d; };
 const f = {}, LANES = [-3.9, -2, 0, 2, 3.9];
@@ -28,19 +28,21 @@ export function think(r, k, dt) {
 }
 
 function plan(r, k) {
-  const m = k.mind; if (k.path) { let best = 1e9; for (const o of [-5, -2.5, 0, 2.5]) { let c = Math.abs(o) * .3; if (k.s < 40 && k.s > 6 && o > -2 && !(k.id === 'indie' && k.active)) c += 6; for (const b of r.boxes) if (b.path && b.back <= 0 && !k.item && b.s > k.s) c -= Math.max(0, 2 - Math.abs(b.off - o)); for (const l of r.loose) if (l.path && l.kind === 'poop' && l.s > k.s && Math.abs(l.off - o) < 1.8) c += 9; if (c < best) { best = c; m.off = o; } } return; }
+  const m = k.mind; if (k.path) { let best = 1e9; for (const o of [-5, -2.5, 0, 2.5]) { let c = Math.abs(o) * .3; if (k.s < 40 && k.s > 6 && o > -2 && !(k.id === 'indie' && k.active)) c += 6; for (const b of r.boxes) if (b.path && b.back <= 0 && !k.item && b.s > k.s) c -= Math.max(0, 2 - Math.abs(b.off - o)); for (const l of r.loose) if (l.path && (l.kind === 'poop' || (l.kind === 'soap' && l.by !== k.i)) && l.s > k.s && Math.abs(l.off - o) < 1.8) c += 9; if (c < best) { best = c; m.off = o; } } return; }
   const free = k.id === 'indie' && k.active > .8, look = 34;
   // through the park? only with something to push through the grass
   const toPark = wrap(PARK_IN - k.s);
   if (toPark > 0 && toPark < 13 && !m.asked) { m.asked = true; m.park = free || ((k.boost > 1 || k.item === 'biscuit' || k.zoom > 1) && r.rand() < .35 + .5 * m.skill) ? 1 : 0; }
   if (toPark > 40 || toPark < -40) m.asked = false;
   const curve = bend(MAIN, k.s + 6, 22), inside = clamp(curve * 150, -3.4, 3.4); let best = 1e9;
-  const lanes = free ? [...LANES, LIM.L[Math.round((k.s + 14) / MAIN.step) % MAIN.n] - 2.2] : LANES;
+  const i14 = Math.round((k.s + 14) / MAIN.step) % MAIN.n, lanes = free ? [...LANES, LIM.L[i14] - 2.2, 2.2 - LIM.R[i14]] : LANES, gate = wrap(GATE.s - k.s), then = r.t + gate / Math.max(8, k.v), wood = wrap(JUMP.s - k.s);
   for (const o of lanes) {
-    let c = Math.abs(o - (free && curve > .008 ? 9 : inside)) * .55 + Math.abs(o - k.off) * .16;
+    let c = Math.abs(o - (free && Math.abs(curve) > .008 ? 9 * Math.sign(curve) : inside)) * .55 + Math.abs(o - k.off) * .16;
+    if (gate > 0 && gate < 46) { if (Math.abs(o) < 1.2) c += 2; else if (r.shut(Math.sign(o), then) && k.zoom <= 0) c += 6 + 5 * m.skill; }                // which half will be open by then?
+    if (wood > 0 && wood < 40) c += Math.abs(o - JUMP.off) < 1.3 ? -3.6 * m.skill * (k.item ? 1.3 : .8) : 0; else if (wood > -JUMP.sand.along - 3 && wood <= 0 && !k.air && Math.abs(o - JUMP.off) < JUMP.sand.r + .8) c += 5;
     for (const p of PUDDLES) { const d = wrap(p.s - k.s); if (!free && d > 1 && d < look && Math.abs(p.off - o) < p.r + .9) c += 5; }
     const cow = r.cow, dc = wrap(cow.s - k.s); if (dc > -1 && dc < look + 10 && Math.abs(cow.off - o) < 3.1) c += 12;
-    for (const l of r.loose) if (!l.path) { const d = wrap(l.s - k.s); if (d > 1 && d < look && Math.abs(l.off - o) < 1.7) c += l.kind === 'poop' ? (k.id === 'labrador' && k.active > 0 ? -1 : 5 + 5 * m.skill) : k.item ? 0 : -3; }
+    for (const l of r.loose) if (!l.path) { const d = wrap(l.s - k.s); if (d > 1 && d < look && Math.abs(l.off - o) < 1.7) c += l.kind === 'soap' && l.by === k.i ? 0 : l.kind === 'poop' || l.kind === 'soap' ? (k.id === 'labrador' && k.active > 0 ? -1 : 5 + 5 * m.skill) : k.item ? 0 : -3; }
     for (const b of r.boxes) if (!b.path && b.back <= 0) { const d = wrap(b.s - k.s); if (d > 2 && d < look + 6) c -= Math.max(0, 1 - Math.abs(b.off - o) / 1.6) * (k.item ? 1.2 : 4.6); }
     for (const q of r.karts) if (q !== k && !q.path) { const d = wrap(q.s - k.s); if (d > 0 && d < 9 && q.v < k.v + 1 && Math.abs(q.off - o) < 1.9) c += 2.4; }
     if (c < best) { best = c; m.off = o; }
@@ -63,14 +65,20 @@ function uses(r, k, dt) {
   if (k.power >= 1 && !k.active) {
     m.full = (m.full || 0) + dt; let go = m.full > 13; const s = k.s, K = r.karts;
     if (m.full > .3 + (1 - m.skill)) switch (k.id) {
-      case 'indie': go ||= !k.path && ((s > PARK_IN - 34 && s < PARK_IN - 4) || (m.full > 5 && ((s > 78 && s < 120) || (s > 446 && s < 470)))); break;
+      case 'indie': go ||= !k.path && ((s > PARK_IN - 34 && s < PARK_IN - 4) || (m.full > 5 && LAWNS.some(([a, b]) => s > a - 4 && s < b - 22))); break;
       case 'labrador': { let n = 0; for (const b of r.boxes) if (b.back <= 0 && !b.path && wrap(b.s - s) > 0 && wrap(b.s - s) < 32) n++; go ||= n > 2; break; }
       case 'husky': go ||= k.place >= 4 || (k.place > 1 && m.full > 6); break;
-      case 'dachshund': go ||= !k.path && k.place < 8 && gapBehind < 11 && !(s > 236 && s < 300); break;
+      case 'dachshund': go ||= !k.path && k.place < 8 && gapBehind < 11 && !(s > PARK_IN - 26 && s < PARK_IN + 38); break;
       case 'ginger': go ||= Math.abs(bend(MAIN, s, 34)) < .012 && Math.abs(bend(MAIN, s + 34, 30)) < .02; break;
       case 'black': go ||= !k.path && k.place < 6 && gapBehind < 30 && k.place > 0; break;
-      case 'persian': go ||= r.balls.some(b => b.by !== k.i && wrap(k.s - b.s) > 0 && wrap(k.s - b.s) < 24) || (k.place === 1 && r.vacs.length > 0) || r.lines.some(l => !l.hit.has(k.i) && wrap(l.s - s) > 0 && wrap(l.s - s) < 26) || r.loose.some(l => l.kind === 'poop' && !l.path && wrap(l.s - s) > 0 && wrap(l.s - s) < 12 && Math.abs(l.off - k.off) < 1.8) || m.full > 8; break;
+      case 'persian': go ||= r.balls.some(b => b.by !== k.i && wrap(k.s - b.s) > 0 && wrap(k.s - b.s) < 24) || (k.place === 1 && r.vacs.length > 0) || r.lines.some(l => !l.hit.has(k.i) && wrap(l.s - s) > 0 && wrap(l.s - s) < 26) || r.loose.some(l => (l.kind === 'poop' || l.kind === 'soap') && !l.path && wrap(l.s - s) > 0 && wrap(l.s - s) < 12 && Math.abs(l.off - k.off) < 1.8) || m.full > 8; break;
       case 'tuxedo': { let n = 0; for (const o of K) if (o !== k && (o.item || o.cone)) n += o.prog > k.prog ? 1 : .4; go ||= n >= 3; break; }
+      case 'golden': go ||= k.place > 1 && (r.ahead(k, 60).length > 1 || (gapAhead < 40 && m.full > 4)); break;
+      case 'shepherd': go ||= k.place > 1 && gapAhead < 70 && (k.place > 2 || m.full > 3); break;
+      case 'rottweiler': go ||= gapAhead < 11 || gapBehind < 5; break;
+      case 'cocker': go ||= gapAhead > 2 && gapAhead < 14; break;
+      case 'poodle': go ||= k.place < 8 && gapBehind < 24; break;
+      case 'dane': go ||= gapAhead > 6 && gapAhead < 30 && (k.path === 1 || height(s) > -.4); break;
     }
     if (go) { inp.fire = true; m.full = 0; }
   }

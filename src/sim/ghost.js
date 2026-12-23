@@ -3,7 +3,7 @@
 import { MAIN, PARK, LENGTH, PARK_IN, parkRate, sample, height, wrap, lapProgress } from './track.js';
 import { IDS } from './pets.js';
 
-const VER = 1, STEP = .5, Q = .08, SIDE = 35 / 255, MAXN = 480;
+const VER = 2, BILL = 1, STEP = .5, Q = .08, SIDE = 35 / 255, MAXN = 480;      // VER 2: the lap got longer, so an old race no longer fits it
 export const NAME_MAX = 12;
 export function cleanName(v) { return Array.from(String(v ?? '').normalize('NFC').replace(/[^\p{L}\p{N}\p{M} .'_-]/gu, '').replace(/\s+/g, ' ').trim()).slice(0, NAME_MAX).join('').trim(); }
 
@@ -32,7 +32,7 @@ export function decode(text, laps = 3) {
     const bin = atob(text.replace(/-/g, '+').replace(/_/g, '/')), b = Uint8Array.from(bin, c => c.charCodeAt(0)), L = b.length, sum = check(b, L - 3);
     if (b64(b) !== text || sum.some((v, j) => v !== b[L - 3 + j]) || b[0] !== VER || b[1] >= IDS.length) return null;
     const time = (b[2] << 8 | b[3]) / 100, n = b[6] << 8 | b[7], m = b[8]; let at = (b[4] << 8 | b[5]) / 10 - 100, i = 9;
-    if (!(time > 45 && time < 235) || n < 90 || n > MAXN || m > 9 || at > 0 || at < -60) return null;
+    if (!(time > 70 && time < 235) || n < 90 || n > MAXN || m > 9 || at > 0 || at < -60) return null;
     const park = new Uint8Array(n); let last = 0;
     for (let g = 0; g < m; g++) { const a = b[i] << 8 | b[i + 1], z = b[i + 2] << 8 | b[i + 3]; i += 4; if (a < last || z <= a || z > n) return null; park.fill(1, a, z); last = z; }
     const len = b[i++]; if (len > NAME_MAX * 4 || i + len + 2 * n + 3 !== L) return null;
@@ -46,14 +46,14 @@ export function decode(text, laps = 3) {
 // A wreck has no ghost, only a bill. Same rules: a stranger wrote it, so all of it is checked
 const TOP = 3e6;
 export function encodeScore({ pet, name, bill, wrecks, place }) {
-  const nm = new TextEncoder().encode(cleanName(name)), n = Math.min(TOP, Math.max(0, Math.round(bill))), o = [VER, IDS.indexOf(pet), place, wrecks, n >> 16 & 255, n >> 8 & 255, n & 255, nm.length, ...nm];
+  const nm = new TextEncoder().encode(cleanName(name)), n = Math.min(TOP, Math.max(0, Math.round(bill))), o = [BILL, IDS.indexOf(pet), place, wrecks, n >> 16 & 255, n >> 8 & 255, n & 255, nm.length, ...nm];
   o.push(...check(o, o.length)); return b64(Uint8Array.from(o));
 }
 export function decodeScore(text) {
   try {
     if (typeof text !== 'string' || text.length < 14 || text.length > 90 || !/^[A-Za-z0-9_-]+$/.test(text)) return null;
     const b = Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)), L = b.length, sum = check(b, L - 3), bill = b[4] << 16 | b[5] << 8 | b[6], len = b[7];
-    if (b64(b) !== text || sum.some((v, j) => v !== b[L - 3 + j]) || b[0] !== VER || b[1] >= IDS.length || b[2] < 1 || b[2] > 8 || b[3] > 7 || bill > TOP || len > NAME_MAX * 4 || 8 + len + 3 !== L) return null;
+    if (b64(b) !== text || sum.some((v, j) => v !== b[L - 3 + j]) || b[0] !== BILL || b[1] >= IDS.length || b[2] < 1 || b[2] > 8 || b[3] > 7 || bill > TOP || len > NAME_MAX * 4 || 8 + len + 3 !== L) return null;
     return { pet: IDS[b[1]], place: b[2], wrecks: b[3], bill, name: cleanName(new TextDecoder('utf-8', { fatal: true }).decode(b.subarray(8, 8 + len))) };
   } catch { return null; }
 }

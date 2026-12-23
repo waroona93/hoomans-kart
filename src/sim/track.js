@@ -27,7 +27,9 @@ function spline(P, closed) {
   return { len, step, n: M, closed, X, Z, TX, TZ, K };
 }
 
-const PTS = [[0, 0], [0, 34], [0, 68], [7, 96], [32, 114], [62, 108], [82, 88], [86, 62], [86, 36], [87, 12], [101, -4], [123, -15], [130, -38], [113, -61], [84, -66], [56, -78], [24, -86], [4, -74], [0, -48], [0, -22]];
+// up the drive, out of the gate, round by the main road, in past the barrier, down through the basement,
+// round the park, under the washing, over the plywood, round the water tank and home
+const PTS = [[0, 0], [0, 32], [0, 58], [-7, 82], [-22.5, 100], [-37.6, 115.5], [-42, 127], [-39.8, 137.5], [-32.5, 145.3], [-22, 148.2], [-4, 146.5], [14, 141], [36, 130], [60, 115], [78, 94], [86, 64], [86, 36], [87, 12], [101, -4], [121, -14], [130, -36], [115, -59], [84, -66], [56, -78], [24, -86], [-12, -91], [-46, -93], [-56, -90.3], [-63.3, -83], [-66, -73], [-63.3, -63], [-56, -55.7], [-46, -53], [-32, -53.4], [-18, -54], [-9, -51.6], [-2.4, -45], [0, -36], [0, -16]];
 export const MAIN = spline(PTS, true);
 // the way through the park: straight on where the road goes round
 export const PARK = spline([[86.6, 14], [86, 2], [84, -16], [85, -36], [84, -52], [80, -67]], false);
@@ -53,12 +55,13 @@ export function project(P, x, z, hint, reach = 9) {
 }
 export const wrap = (d) => { d = ((d % LENGTH) + LENGTH) % LENGTH; return d > LENGTH / 2 ? d - LENGTH : d; };       // shortest signed way round
 
+const near = (x, z) => project(MAIN, x, z, MAIN.len / 2, Math.ceil(MAIN.n / 2)).s;
+
 // where the park path leaves and rejoins the road
-export const PARK_IN = project(MAIN, PARK.X[0], PARK.Z[0], 255, 200).s, PARK_OUT = project(MAIN, PARK.X[PARK.n - 1], PARK.Z[PARK.n - 1], 380, 140).s;
+export const PARK_IN = near(PARK.X[0], PARK.Z[0]), PARK_OUT = near(PARK.X[PARK.n - 1], PARK.Z[PARK.n - 1]);
 export const PARK_HALF = 8.5;
 
 // the basement: down, along, up
-const near = (x, z) => project(MAIN, x, z, MAIN.len / 2, Math.ceil(MAIN.n / 2)).s;
 export const TUNNEL = { a: near(83.6, 84), b: near(86.4, 18), depth: 4.4, ramp: 21, roof: 2.0 };
 const smooth = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
 export function height(s) {
@@ -68,31 +71,45 @@ export function height(s) {
 TUNNEL.in = TUNNEL.a + 11.8; TUNNEL.out = TUNNEL.b - 11.8;                       // where the roof starts and stops
 
 // speed breakers, bedsheets, puddles, box rows, places the cow likes
-export const BREAKERS = [near(1.2, 76), near(58, -77), near(0, -36)];
+export const BREAKERS = [near(-4, 77), near(40, -82), near(-24, -54)];
 export const SHEETS = { s: near(70, -71), n: 3, gap: 7, side: -1 };              // the right-hand lane
-export const PUDDLES = [{ s: near(40, 114.5), off: -2.7, r: 2.3 }, { s: near(129.5, -34), off: 2.6, r: 2.4 }];
+export const PUDDLES = [{ s: near(-41, 128), off: -2.7, r: 2.4 }, { s: near(129.5, -34), off: 2.6, r: 2.4 }, { s: near(-32, -53), off: -2.4, r: 2.1 }];
 export const POND = { s: 33, off: 3.4, r: 4.6 };                                  // in the park
-export const ROWS = [near(0, 46), near(52, 111.5), near(86, 50), near(118, -13), near(100, -64), near(40, -83)];
-export const COWS = [[near(0, 58), 2.6], [near(18, 107), -2.4], [near(74, 98.5), 2.2], [near(112, -9), -2.2], [near(121, -53), 2.6], [near(30, -86), -2.2], [near(0, -26), 2.4]];
+export const ROWS = [near(0, 46), near(-27, 103), near(0, 146), near(62, 113), near(86, 50), near(118, -13), near(104, -63), near(-44, -53)];
+export const COWS = [[near(0, 56), 2.6], [near(-33, 108), -2.4], [near(16, 141), 2.3], [near(76, 97), 2.2], [near(112, -9), -2.2], [near(121, -53), 2.6], [near(-60, -87), -2.2], [near(0, -22), 2.4]];
+// the way out has a sign over it. The way in has a barrier, and a guard, who is asleep
+export const EXIT = near(0, 66);
+export const GATE = { s: near(34, 131), every: 5.6, y: 1.05, in: .3, out: ROAD + .5 };
+// somebody is mending the road. They have gone for tea and left the plywood
+export const JUMP = { s: near(8, -88), off: -2.75, w: 2.35, l: 5.2, top: 1.35, sand: { along: 11, r: 2.5 } };
+// 0 = down, 1 = up. The two halves take turns, so one of them is always open
+export function pole(t, side) {
+  const p = ((t / GATE.every + (side > 0 ? 0 : .5)) % 1 + 1) % 1; return p < .43 ? 0 : p < .5 ? smooth((p - .43) / .07) : p < .93 ? 1 : 1 - smooth((p - .93) / .07);
+}
+// how high the plywood is, that far along and across
+export function ply(s, off) { const d = wrap(s - JUMP.s); return d < 0 || d > JUMP.l || Math.abs(off - JUMP.off) > JUMP.w ? 0 : JUMP.top * d / JUMP.l; }
 
 // how far off the line a kart can go before something solid: left, right
 export const LIM = { L: new Float64Array(MAIN.n), R: new Float64Array(MAIN.n) };
+// the grass you can cut across: from, to, which side, how wide. An indie knows them all
+export const LAWNS = [[near(-6, 81), near(-26, 102), 'R', 13], [near(-39, 114), near(-2, 147), 'L', 14], [near(40, 127), near(80, 91), 'L', 15], [near(-34, -93), near(-50, -54), 'L', 14], [near(-26, -54), near(0, -33), 'R', 13]];
 {
   const base = EDGE + 1.9, set = (a, b, side, v) => { for (let i = 0; i < MAIN.n; i++) { const s = i * MAIN.step, d = (((s - a) % LENGTH) + LENGTH) % LENGTH, span = (((b - a) % LENGTH) + LENGTH) % LENGTH; if (d <= span) { const e = Math.min(1, Math.min(d, span - d) / 10); LIM[side][i] = base + (v - base) * smooth(e); } } };
   LIM.L.fill(base); LIM.R.fill(base);
-  set(near(2, 84), near(76, 96), 'L', 15);                                       // the big lawn inside the first bend
-  set(near(56, -78), near(0, -58), 'L', 14);                                     // and the one before the straight
+  for (const [a, b, side, v] of LAWNS) set(a, b, side, v);
   set(PARK_IN - 6, PARK_IN + 24, 'L', 17); set(PARK_OUT - 26, PARK_OUT + 8, 'L', 17);
-  for (let i = 0; i < MAIN.n; i++) { const s = i * MAIN.step; if (s > TUNNEL.a - 2 && s < TUNNEL.b + 2) LIM.L[i] = LIM.R[i] = EDGE - .15; }
+  for (let i = 0; i < MAIN.n; i++) { const s = i * MAIN.step; if ((s > TUNNEL.a - 2 && s < TUNNEL.b + 2) || Math.abs(s - EXIT) < 3 || Math.abs(s - GATE.s) < 4) LIM.L[i] = LIM.R[i] = EDGE - .15; }
 }
 export const limits = (s) => { const i = Math.min(MAIN.n - 1, Math.max(0, Math.round(s / MAIN.step) % MAIN.n)); return [LIM.L[i], LIM.R[i]]; };
+const grass = (s, off) => (off > 0 ? LIM.L : LIM.R)[Math.round(s / MAIN.step) % MAIN.n] > 10;
 
 // what is under the wheels: 0 road, 1 pavement, 2 grass, 3 water
 export function ground(path, s, off) {
   if (path === 1) return Math.hypot(s - POND.s, off - POND.off) < POND.r ? 3 : 2;
   const a = Math.abs(off);
+  if (Math.hypot(wrap(s - JUMP.s - JUMP.sand.along), off - JUMP.off) < JUMP.sand.r) return 2;      // a heap of sand
   if (a < EDGE) { for (const p of PUDDLES) if (Math.hypot(wrap(s - p.s), off - p.off) < p.r) return 3; return 0; }
-  return a < EDGE + WALK && !(off > 0 && LIM.L[Math.round(s / MAIN.step) % MAIN.n] > 10) ? 1 : 2;
+  return a < EDGE + WALK && !grass(s, off) ? 1 : 2;
 }
 export const GRIP = [1, .87, .53, .47];                                           // share of top speed each lets you keep
 // progress round the lap for either path

@@ -50,6 +50,12 @@ export function can(mats) {
   g.at(0, .72, 0, q => q.tube([[0, -.06, 0], [0, .1, 0]], [.19, .18], 10, T.white)); g.at(0, -.04, .475, q => q.box(.4, .2, .03, T.white, { c: .01 }));
   return g.mesh(mats.toy, { cast: false });
 }
+// what a bath leaves behind
+export function soap(mats) {
+  const g = new Geo(), F = '#cfe6fa';
+  g.tube([[0, .02, 0], [0, .05, 0], [0, .07, 0]], [1.02, .96, .3], 11, F, { cap: false }); for (const [x, z, r, i] of [[.1, .05, .36, 1], [-.42, .28, .27, 2], [.52, -.24, .26, 3], [-.3, -.46, .3, 4], [.36, .54, .24, 5], [-.76, -.1, .17, 6], [.82, .22, .15, 7]]) g.at(x, .06, z, q => q.blob(r, r * .72, r, i % 3 === 2 ? F : T.white, { d: 1, jit: .05, seed: i, flat: .2 }));
+  return g.mesh(mats.toy, { cast: false });
+}
 export function tape(mats) {
   const g = new Geo(), C = '#a8733a', D = '#8d5c2a';
   g.tube([[0, 0, -.17], [0, 0, .17]], [.56, .56], 16, (i, j) => j % 2 ? C : '#b07b40', { cap: false, up: [0, 1, 0] });
@@ -58,4 +64,4 @@ export function tape(mats) {
   g.at(.42, .42, 0, q => q.box(.5, .035, .33, C, { c: 0 }), { rz: -.35 });
   return g.mesh(mats.toy, { cast: false });
 }
-export const makeItems = (mats) => ({ can: can(mats), tape: tape(mats), tiffin: tiffin(mats), ball: tennisBall(mats, .46), biscuit: biscuit(mats), poop: poop(mats), cone: cone(mats), vacuum: vacuum(mats) });
+export const makeItems = (mats) => ({ can: can(mats), tape: tape(mats), tiffin: tiffin(mats), ball: tennisBall(mats, .46), biscuit: biscuit(mats), poop: poop(mats), cone: cone(mats), vacuum: vacuum(mats), soap: soap(mats) });

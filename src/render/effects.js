@@ -2,7 +2,7 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import { TILE as T } from './look.js';
 
-const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color();
+const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color(), UPWARD = new THREE.Vector3(0, 1, 0);
 export const STAGE = [T.cream, T.sky, T.pink, '#ff8a3c'];                 // what the drift dust turns into as it gets longer
 
 // The face is the joke, so nothing that flies about is ever drawn between it and the eye.
@@ -80,10 +80,32 @@ export function makeBars(scene, max = 24) {
   };
 }
 // a chalk ring under anything worth picking up
-export function makeRings(scene, max = 26) {
+export function makeRings(scene, max = 40) {
   const mesh = new THREE.InstancedMesh(new THREE.RingGeometry(.86, 1, 22).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: T.white, transparent: true, opacity: .85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), max); let n = 0;
   mesh.frustumCulled = false; mesh.renderOrder = 2; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(mesh);
   return { begin() { n = 0; }, add(x, y, z, r) { if (n < max) mesh.setMatrixAt(n++, M.compose(P.set(x, y + .04, z), Q.identity(), S.set(r, 1, r))); }, end() { mesh.count = n; mesh.instanceMatrix.needsUpdate = true; } };
+}
+// four corners round whoever your lunge would hit, a pointer over its head, and arrows on the ground all the way there
+export function makeAim(scene) {
+  const flat = (tris) => { const g = new THREE.BufferGeometry(), p = [], c = []; for (const [col, y, pts] of tris) { const k = new THREE.Color(col); for (const q of pts) { p.push(q[0], y, q[1]); c.push(k.r, k.g, k.b); } } g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); return g; };
+  const quad = (a, b, d, e) => [a, d, b, a, e, d], arcs = (r0, r1, cut, col, y) => { const t = []; for (let q = 0; q < 4; q++) { const a0 = q * Math.PI / 2 + cut, a1 = (q + 1) * Math.PI / 2 - cut, n = 7; for (let i = 0; i < n; i++) { const u = a0 + (a1 - a0) * i / n, v = a0 + (a1 - a0) * (i + 1) / n, P = (r, w) => [Math.sin(w) * r, Math.cos(w) * r]; t.push([col, y, quad(P(r0, u), P(r1, u), P(r1, v), P(r0, v))]); } } return t; };
+  const vee = (w, l, t, col, y) => [-1, 1].map(s => [col, y, s > 0 ? quad([0, l], [w, 0], [w, -t], [0, l - t]) : quad([0, l - t], [-w, -t], [-w, 0], [0, l])]);
+  const mat = () => new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  const ring = new THREE.Mesh(flat([...arcs(1.62, 2.42, .26, T.ink, 0), ...arcs(1.74, 2.3, .33, T.white, .006)]), mat()), way = new THREE.InstancedMesh(flat([...vee(.86, .74, .66, T.ink, 0), ...vee(.7, .59, .38, T.white, .006)]), mat(), 8); way.frustumCulled = false;
+  // drawn like the health bars: finished art, so the chalk edge leaves it alone
+  const pin = (() => { const g = new THREE.BufferGeometry(), I = new THREE.Color(T.ink), W = new THREE.Color(T.white), p = [], c = [], tri = (col, z, pts) => { for (const q of pts) { p.push(q[0], q[1], z); c.push(col.r, col.g, col.b); } }; tri(I, 0, [[-.78, .98], [0, -.16], [.78, .98]]); tri(W, .02, [[-.5, .83], [0, .1], [.5, .83]]); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, blending: THREE.NoBlending, opacity: 0 })); })();
+  for (const m of [ring, way, pin]) { m.renderOrder = 3; m.visible = false; scene.add(m); } let on = 0, at = -1, pop = 0;
+  return {
+    ring, way, pin,
+    // from: you. to: them. hot: the lunge is ready, so say where it goes
+    tick(from, to, id, hot, dt, now, ground, cam) {
+      on += ((to ? 1 : 0) - on) * Math.min(1, dt * 16); if (to && id !== at) { at = id; pop = 1; } if (!to) at = -1; pop = Math.max(0, pop - dt * 5); ring.visible = !!to && on > .05; way.visible = pin.visible = ring.visible && hot; if (!to) return;
+      ring.position.set(to.x, ground(to.x, to.z) + .06, to.z); ring.rotation.y = now * (hot ? 1.6 : .5); ring.scale.setScalar((1 + pop * .5) * (hot ? 1 + Math.sin(now * 9) * .05 : .92)); ring.material.opacity = (hot ? 1 : .55) * on;
+      if (cam) { const s = .72 + pop * .5; pin.position.set(to.x, to.top + .75 + Math.abs(Math.sin(now * 6)) * .32, to.z); pin.quaternion.copy(cam.quaternion); pin.scale.set(s, s, s); }
+      const dx = to.x - from.x, dz = to.z - from.z, d = Math.hypot(dx, dz) || 1, a = 2.5, b = d - 2.9, step = 1.35; let n = 0; for (let q = a + now * 5 % step; q < b && n < 8; q += step) { const x = from.x + dx / d * q, z = from.z + dz / d * q, s = Math.min(1, (q - a) * 1.6 + .2, (b - q) * 1.6 + .2); way.setMatrixAt(n++, M.compose(P.set(x, ground(x, z) + .05, z), Q.setFromAxisAngle(UPWARD, Math.atan2(dx, dz)), S.set(s, 1, s))); } way.count = n; way.instanceMatrix.needsUpdate = true;
+    },
+    clear() { ring.visible = way.visible = pin.visible = false; on = 0; at = -1; },
+  };
 }
 // where two karts met
 export function makeStars(scene, n = 7) {

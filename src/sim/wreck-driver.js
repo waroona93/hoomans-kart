@@ -3,7 +3,7 @@
 import { clear, boxed, RAMPS, RAMP } from './arena.js';
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const turnTo = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; else if (d < -Math.PI) d += Math.PI * 2; return d; };
-const HUNT = 7;                                             // somebody is always coming for you
+const HUNT = 5;                                             // somebody is always coming for you
 const LOOK = [0, .35, -.35, .7, -.7, 1.1, -1.1, 1.55, -1.55, 2.1, -2.1];
 const rel = (k, o) => { const dx = o.x - k.x, dz = o.z - k.z; return { d: Math.hypot(dx, dz), a: turnTo(k.h, Math.atan2(dx, dz)) }; };
 
@@ -15,12 +15,12 @@ function pick(w, k) {
   offer(out > w.ring - 1 ? 60 : out > w.ring - 4 ? 24 : -20, 'mid', -1);
   for (const o of w.karts) {
     if (o === k || o.out || w.calm(o)) continue; const { d, a } = rel(k, o); let crowd = 0; for (const q of w.karts) if (q !== k && q !== o && !q.out && q.mind.kind === 'kart' && q.mind.to === o.i) crowd++;
-    if (o.i === w.you && crowd >= (w.t < 12 ? 1 : 2)) continue;
+    if (o.i === w.you && crowd >= (w.t < 45 && w.left > 3 ? 1 : 2)) continue;                 // one at a time, please
     const seen = -Math.cos(turnTo(o.h, Math.atan2(o.x - k.x, o.z - k.z)));                      // 1 = it is looking straight at us
-    offer(26 - d * .55 - Math.abs(a) * 6 + (100 - o.hp) * .09 - seen * 4 - crowd * 5 + (o.stop > 0 || o.spin > 0 ? 9 : 0) + (o.i === k.by && k.byT > 0 ? 4 : 0) + (o.i === w.you && !crowd && w.t > 4 ? HUNT : 0) + w.rand() * 6 - (weak ? 14 : 0) + (k.can > 0 || k.zoom > 0 ? 12 : 0) - (d < 7 && Math.abs(a) > .5 ? 7 : 0) - (m.away > 0 && d < 9 ? 22 : 0), 'kart', o.i);
+    offer(26 - d * .4 - Math.abs(a) * 6 + (100 - o.hp) * .09 - seen * 4 - crowd * 5 + (o.stop > 0 || o.spin > 0 ? 9 : 0) + (o.i === k.by && k.byT > 0 ? 4 : 0) + (o.i === w.you && !crowd && w.t > 4 ? HUNT : 0) + w.rand() * 6 - (weak ? 14 : 0) + (k.can > 0 || k.zoom > 0 ? 12 : 0) - (d < 7 && Math.abs(a) > .5 ? 7 : 0) - (m.away > 0 && d < 9 ? 22 : 0), 'kart', o.i);
   }
-  if (!k.item) w.boxes.forEach((b, i) => { if (b.back > 0) return; const { d, a } = rel(k, b); offer(19 - d * .7 - Math.abs(a) * 5 + (weak ? 12 : 0) + w.rand() * 5, 'box', i); });
-  if (k.hp < 96) for (const o of w.loose) { if (o.kind === 'poop') continue; const { d, a } = rel(k, o); offer(15 - d * .8 - Math.abs(a) * 5 + (100 - k.hp) * .1, 'bit', o.id); }
+  if (!k.item) w.boxes.forEach((b, i) => { if (b.back > 0) return; const { d, a } = rel(k, b); offer(19 - d * .52 - Math.abs(a) * 5 + (weak ? 12 : 0) + w.rand() * 5, 'box', i); });
+  if (k.hp < 96) for (const o of w.loose) { if (o.kind === 'poop' || o.kind === 'soap') continue; const { d, a } = rel(k, o); offer(15 - d * .6 - Math.abs(a) * 5 + (100 - k.hp) * .1, 'bit', o.id); }
 }
 
 export function plot(w, k, dt) {
@@ -34,7 +34,7 @@ export function plot(w, k, dt) {
   if (!(k.id === 'indie' && k.active > 0)) for (const o of LOOK) {
     const h = want + o, s = Math.sin(h), c = Math.cos(h), far = Math.min(8, d || 8); let ok = true;
     for (let q = 2.4; q <= far; q += 1.7) if (!clear(k.x + s * q, k.z + c * q, 1.3, w.t + .6, w.cars) || side(k.x + s * q, k.z + c * q, s, c)) { ok = false; break; }
-    if (ok) { for (const p of w.loose) if (p.kind === 'poop') { const dx = p.x - k.x, dz = p.z - k.z, f = dx * s + dz * c; if (f > 0 && f < 8 && Math.abs(dx * c - dz * s) < 1.7) { ok = false; break; } } }
+    if (ok) { for (const p of w.loose) if (p.kind === 'poop' || (p.kind === 'soap' && p.by !== k.i)) { const dx = p.x - k.x, dz = p.z - k.z, f = dx * s + dz * c; if (f > 0 && f < 8 && Math.abs(dx * c - dz * s) < 1.7) { ok = false; break; } } }
     if (ok) { want = h; break; }
   }
   let e = turnTo(k.h, want);
@@ -54,14 +54,15 @@ export function plot(w, k, dt) {
   } else {
     // a clear run at somebody's side: rear up and go. only one of them at a time does it to you
     m.hold = 0; const o = m.kind === 'kart' ? g : null, yours = o && o.i === w.you;
-    if (o && !k.rest && !k.wind && !k.air && k.v > 4 && d > 4.2 && d < 11 && want === want0 && Math.abs(turnTo(k.h, Math.atan2(x - k.x, z - k.z))) < .17 + .1 * m.skill && !(yours && w.t < w.nextGo)) { m.itch = (m.itch || 0) + dt; if (m.itch > .32 - .24 * m.skill) { m.itch = 0; inp.use = true; if (yours) w.nextGo = w.t + 2.6 - 1.4 * w.level; } } else m.itch = 0;
+    if (o && !k.rest && !k.wind && !k.air && k.v > 4 && d > 4.2 && d < 12 && want === want0 && Math.abs(turnTo(k.h, Math.atan2(x - k.x, z - k.z))) < .17 + .1 * m.skill && !(yours && w.t < w.nextGo)) { m.itch = (m.itch || 0) + dt; if (m.itch > .32 - .24 * m.skill) { m.itch = 0; inp.use = true; if (yours) w.nextGo = w.t + 3.4 - 1.5 * w.level; } } else m.itch = 0;
   }
   if (k.power >= 1 && !k.active) {
     const near = (r) => w.karts.filter(o => o !== k && !o.out && Math.hypot(o.x - k.x, o.z - k.z) < r).length; let go = false;
     switch (k.id) {
       case 'indie': go = m.kind === 'kart' && d < 16; break; case 'labrador': go = k.hp < 78 || w.loose.length > 6; break; case 'husky': go = near(12) >= Math.min(2, w.left - 1); break;
       case 'dachshund': go = near(7) >= 1; break; case 'ginger': go = m.kind === 'kart' && d > 5 && d < 20 && Math.abs(e) < .3; break; case 'black': go = near(9) >= 1; break;
-      case 'persian': go = k.hp < 85 && near(9) >= 1; break; default: go = w.karts.filter(o => o !== k && !o.out && (o.item || o.cone || o.can > 0)).length >= Math.min(3, w.left - 1);
+      case 'persian': go = k.hp < 85 && near(9) >= 1; break; case 'golden': go = m.kind === 'kart' && d < 24 && Math.abs(e) < .5; break; case 'shepherd': go = near(14) >= Math.min(2, w.left - 1); break;
+      case 'rottweiler': go = near(9) >= 1; break; case 'cocker': go = m.kind === 'kart' && d < 11 && Math.abs(e) < .4; break; case 'poodle': go = near(9) >= 1; break; case 'dane': go = near(20) >= 1; break; default: go = w.karts.filter(o => o !== k && !o.out && (o.item || o.cone || o.can > 0)).length >= Math.min(3, w.left - 1);
     }
     m.full = (m.full || 0) + dt; if (go || m.full > 9) { inp.fire = true; m.full = 0; }
   }
@@ -75,6 +76,7 @@ export function learner(w, k, dt, { late = .32, drifts = false } = {}) {
   m.seen = m.seen || []; m.seen.push(g ? turnTo(k.h, Math.atan2(g.x - k.x, g.z - k.z)) : 0); if (m.seen.length > late * 60) m.seen.shift(); const e = m.seen[0];
   m.st = m.st || 0; m.st += clamp((Math.abs(e) < .07 ? 0 : clamp(e * 2.2, -1, 1)) - m.st, -5 * dt, 5 * dt); inp.steer = m.st; inp.drift = drifts && Math.abs(e) > (k.drift ? .4 : 1.2); inp.tight = clamp(Math.abs(e) - .7, 0, 1);
   if (k.item) { m.hold += dt; if (m.hold > m.want + .6) { inp.use = true; m.hold = 0; m.want = .4 + w.rand() * 2; } }
+  else if (k.lock >= 0 && !k.rest && !k.dash) { m.itch = (m.itch || 0) + dt; if (m.itch > late + .12) { inp.use = true; m.itch = 0; } }                      // the ring is on somebody: tap
   else if (g && g.hp !== undefined && !k.rest) { const d = rel(k, g); if (d.d > 3.5 && d.d < 10 && Math.abs(e) < .22) { m.itch = (m.itch || 0) + dt; if (m.itch > (drifts ? .16 : .5)) { inp.use = true; m.itch = 0; } } else m.itch = 0; }
   if (k.power >= 1) { m.full = (m.full || 0) + dt; if (m.full > 2) { inp.fire = true; m.full = 0; } }
 }

@@ -1,6 +1,6 @@
 # Hoomans Kart
 
-Eight pets. Race them or wreck them. Nobody is looking at the road.
+Fourteen pets. Race them or wreck them. Nobody is looking at the road.
 
 Play: https://waroona93.github.io/hoomans-kart/
 

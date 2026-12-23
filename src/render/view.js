@@ -5,7 +5,7 @@ import { makeRenderer, buildStage } from './stage.js';
 import { makeChalk } from './chalk.js';
 import { buildWorld } from './world.js';
 import { loadFace } from './heads.js';
-import { buildRacer, buildLong, stareAt } from './racers.js';
+import { buildRacer, buildLong, stareAt, turnWheels } from './racers.js';
 import { makeItems, velvetRope, cone as coneMesh } from './items.js';
 import { makePuffs, makeShadows, makeMarks, guard, STAGE } from './effects.js';
 import { icon } from './icons.js';
@@ -14,29 +14,36 @@ import { warm } from './warm.js';
 import { TILE as T } from './look.js';
 import { IDS } from '../sim/pets.js';
 import { HIT, DRIFT } from '../sim/race.js';
-import { MAIN, PARK, LENGTH, TUNNEL, SHEETS, PARK_HALF, height, sample, wrap } from '../sim/track.js';
+import { MAIN, PARK, LENGTH, TUNNEL, PARK_HALF, JUMP, height, ply, sample, wrap } from '../sim/track.js';
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, ease = (t) => t * t * (3 - 2 * t);
 const turn = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; else if (d < -Math.PI) d += Math.PI * 2; return d; };
 const f0 = {}, V = new THREE.Vector3(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), U = new THREE.Vector3(0, 1, 0), S3 = new THREE.Vector3();
 export const TIERS = [{ dpr: 2, msaa: 4 }, { dpr: 1.6, msaa: 4 }, { dpr: 1.3, msaa: 4 }, { dpr: 1, msaa: 2 }];
 
-export async function createView(canvas, step = () => {}) {
+export async function createView(canvas, step = () => {}, first = IDS[0]) {
   const renderer = makeRenderer(canvas, 1), scene = new THREE.Scene(), stage = buildStage(scene), mats = makeMaterials(), camera = new THREE.PerspectiveCamera(70, 1, .15, 620), chalk = makeChalk(renderer);
-  const logoP = new THREE.TextureLoader().loadAsync('./assets/logo/wordmark-black.png'), faceP = IDS.map(id => loadFace(id));
-  const logo = await logoP; logo.colorSpace = THREE.SRGBColorSpace; logo.anisotropy = 8; step(.35);
-  const faces = {}; for (let i = 0; i < IDS.length; i++) { faces[IDS[i]] = await faceP[i]; step(.35 + .3 * (i + 1) / 8); }
+  // the pet on the menu comes first. everybody else arrives while you are choosing
+  const faces = {}, asked = {}, face = (id, breathe) => asked[id] ??= loadFace(id, breathe).then(t => faces[id] = t, e => { delete asked[id]; throw e; });
+  const logoP = new THREE.TextureLoader().loadAsync('./assets/logo/wordmark-black.png'), firstP = face(first);
+  const logo = await logoP; logo.colorSpace = THREE.SRGBColorSpace; logo.anisotropy = 8; step(.35); await firstP; step(.5);
   await new Promise(r => setTimeout(r)); const world = await buildWorld(scene, mats, logo); step(.8); await new Promise(r => setTimeout(r));
-  const items = makeItems(mats), puffs = makePuffs(scene), shadows = makeShadows(scene, 100), marks = makeMarks(scene), pack = {}, solos = {};
+  const items = makeItems(mats), puffs = makePuffs(scene), shadows = makeShadows(scene, 150), marks = makeMarks(scene), pack = {}, solos = {};
   const racer = (id, solo) => { const box = solo ? solos : pack; if (!box[id]) { const r = buildRacer(id, faces[id], mats, solo), c = coneMesh({ toy: r.userData.toy }, { r1: r.userData.head.userData.halfWidth + .42 }); c.visible = false; c.position.set(0, r.userData.head.position.y, .1); r.userData.pivot.add(c); r.userData.cone = c; r.visible = false; box[id] = r; scene.add(r); } return box[id]; };
-  for (const id of IDS) racer(id, false); step(.95);
+  racer(first, true); step(.95);
+  // the other thirteen, a little at a time so the menu never stumbles. a dropped connection gets a few more tries
+  const sure = async (id, breathe) => { for (let n = 1; ; n++) try { return await face(id, breathe); } catch (e) { if (n > 5) throw e; await new Promise(r => setTimeout(r, 600 * n)); } };
+  let coming = null; const all = (breathe = async () => {}) => coming ??= (async () => {
+    const rest = IDS.filter(id => id !== first); await Promise.all([0, 1, 2].map(async lane => { for (let i = lane; i < rest.length; i += 3) await sure(rest[i], breathe); }));
+    for (const id of IDS) { racer(id, false); await breathe(); } await warm(scene, camera, chalk, breathe); api.full = true;
+  })().catch(e => { coming = null; throw e; });
   const long = buildLong(mats); long.visible = false; scene.add(long); const rope = velvetRope(mats); rope.visible = false; scene.add(rope);
   const icons = {}; for (const [k, z] of [['biscuit', 1.12], ['ball', 1.0], ['poop', 1.1], ['cone', 1.05], ['vacuum', 1.1], ['can', 1.1], ['tape', 1.02]]) icons[k] = icon(renderer, k === 'cone' ? items.cone : items[k], { zoom: z, turn: k === 'cone' ? [.3, -.5, 0] : k === 'vacuum' ? [.35, -.9, 0] : k === 'biscuit' ? [0, .35, .12] : k === 'tape' ? [.1, -.6, 0] : [.35, .5, 0] }).toDataURL();
 
   // tiffins on the road, one draw for all of them
   const boxes = new THREE.InstancedMesh(items.tiffin.geometry, mats.toy, 40); boxes.frustumCulled = false; boxes.count = 0; scene.add(boxes);
   const pool = (make, n) => { const a = Array.from({ length: n }, () => { const m = make(); m.visible = false; scene.add(m); return m; }); return a; }, copy = (m) => () => new THREE.Mesh(m.geometry, m.material);
-  const lying = Object.fromEntries(['biscuit', 'ball', 'poop', 'cone', 'vacuum', 'can', 'tape'].map(k => [k, pool(copy(items[k]), k === 'poop' ? 14 : 5)])), balls = pool(copy(items.ball), 8), vacs = pool(copy(items.vacuum), 2), flying = pool(copy(items.tiffin), 6).map(mesh => ({ mesh, t: 1 }));
+  const lying = Object.fromEntries(['biscuit', 'ball', 'poop', 'cone', 'vacuum', 'can', 'tape', 'soap'].map(k => [k, pool(copy(items[k]), k === 'poop' ? 14 : k === 'soap' ? 44 : 5)])), balls = pool(copy(items.ball), 14), vacs = pool(copy(items.vacuum), 2), flying = pool(copy(items.tiffin), 6).map(mesh => ({ mesh, t: 1 }));
   // AAAAAA
   const aTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.font = '118px "Archivo Black"'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.lineWidth = 20; x.strokeStyle = '#111'; x.strokeText('A', 64, 70); x.fillStyle = T.white; x.fillText('A', 64, 70); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
   const screams = pool(() => new THREE.Sprite(new THREE.SpriteMaterial({ map: aTex, transparent: true, depthWrite: false })), 9).map(mesh => ({ mesh, t: 9 }));
@@ -54,13 +61,13 @@ export async function createView(canvas, step = () => {}) {
   /* ---------- one race ---------- */
   let race = null, rec = [], you = null, ghost = null, cam = null, phase = 0, shake = 0, arena = null, making = null;
   // the arena is only built once somebody asks for it
-  const ready = (breathe) => making ??= createWreckView({ renderer, scene, stage, mats, camera, chalk, logo, puffs, shadows, items, lying, boxes, balls, vacs, flying, screams, rope, long, racer }, breathe).then(v => arena = v);
+  const ready = (breathe) => making ??= all(breathe).then(() => createWreckView({ renderer, scene, stage, mats, camera, chalk, logo, puffs, shadows, items, lying, boxes, balls, vacs, flying, screams, rope, long, racer, foam }, breathe)).then(v => arena = v).catch(e => { making = null; throw e; });
   const wreck = () => race?.kind === 'wreck';
   const base = () => { const wide = clamp((camera.aspect - .56) / .9, 0, 1); return { fov: lerp(70, 56, wide), dist: lerp(7.6, 8.2, wide), h: lerp(5.0, 4.5, wide) }; };
   function start(r, { ghost: g = null } = {}) {
     if (wreck()) arena.stop(); race = r; for (const m of [...Object.values(pack), ...Object.values(solos)]) m.visible = false; for (const m of lines.values()) scene.remove(m); lines.clear(); puffs.clear(); marks.clear(); long.visible = rope.visible = false; for (const f of flying) { f.t = 1; f.mesh.visible = false; } for (const s of screams) { s.t = 9; s.mesh.visible = false; }
     if (r.kind === 'wreck') { world.root.visible = false; if (ghost) scene.remove(ghost.m); ghost = null; for (const k in lying) for (const m of lying[k]) m.visible = false; arena.start(r); return; }
-    stage.aim(58, 15, 128); you = r.you >= 0 ? r.karts[r.you] : r.karts[0];
+    stage.aim(32, 27, 128); you = r.you >= 0 ? r.karts[r.you] : r.karts[0];
     rec = r.karts.map((k) => { const m = racer(k.id, k.i === r.you); m.visible = true; return { m, x: k.x, y: k.y, z: k.z, h: k.h, d: k.d, hop: 0, vhop: 0, sq: 0, vsq: 0, lean: 0, roll: 0, vis: 0, puff: 0, headS: 1, long: 0, roll2: 0 }; });
     if (ghost) scene.remove(ghost.m); ghost = g ? makeGhost(g) : null; cam = null; phase = 0; shake = 0;
     world.root.visible = true; boxes.count = r.boxes.length; r.boxes.forEach((b) => { b.pop = 1; });
@@ -89,8 +96,13 @@ export async function createView(canvas, step = () => {}) {
       case 'jump': r.vsq = 3; break;
       case 'wall': case 'knock': case 'blocked': if (near) puffs.burst(k.x, k.y + .7, k.z, 4, { col: T.white, r: .2, sp: 5 }); if (mine) shake = Math.max(shake, .16); break;
       case 'cow': puffs.burst(k.x, k.y + .7, k.z, 5, { col: T.white, r: .24, sp: 5 }); if (mine) shake = .2; break;
-      case 'hit': puffs.burst(k.x, k.y + .9, k.z, 10, { cols: e.how === 'poop' ? [T.brown, '#7d4027'] : e.how === 'ball' ? [T.white, T.cream] : [T.slate, T.white], r: .3, sp: 6, up: 4, g: 9 }); if (mine) shake = .42; break;
+      case 'hit': puffs.burst(k.x, k.y + .9, k.z, 10, { cols: e.how === 'poop' ? [T.brown, '#7d4027'] : e.how === 'ball' ? [T.white, T.cream] : e.how === 'soap' ? [T.white, '#cfe6fa', T.sky] : e.how === 'tantrum' ? ['#fbd34a', T.white, T.pink] : [T.slate, T.white], r: .3, sp: 6, up: 4, g: 9 }); if (mine) shake = .42; break;
       case 'blocked-hit': puffs.burst(k.x, k.y + 1.8, k.z, 8, { cols: [T.white, T.royal], r: .24, sp: 6, up: 4, g: 9 }); break;
+      case 'ramp': r.vsq = 4; puffs.burst(k.x, k.y - .2, k.z, 7, { cols: ['#e6c88f', T.cream], r: .26, sp: 5, up: 2, g: 9 }); break;
+      case 'pole': puffs.burst(k.x, k.y + 1, k.z, 9, { cols: ['#d3202a', T.white], r: .2, sp: 7, up: 5, g: 13 }); if (mine) shake = e.strong ? .2 : .4; break;
+      case 'signed': r.vsq = -4; puffs.burst(k.x, k.y + 1.4, k.z, 9, { cols: [T.white, T.royal], r: .2, sp: 5, up: 4, g: 8 }); if (mine) shake = .25; break;
+      case 'sat': r.vsq = -9; puffs.burst(k.x, k.y + .3, k.z, 12, { col: T.cream, r: .32, sp: 7, up: 1 }); if (mine) shake = .42; break;
+      case 'blown': puffs.burst(k.x, k.y + .8, k.z, 5, { cols: [T.white, T.sky], r: .2, sp: 6, up: 1 }); break;
       case 'crossed': r.vsq = -4; if (mine) shake = .25; break;
       case 'box': puffs.burst(e.x, k.y + .9, e.z, 7, { cols: ['#cfd5d7', T.tan, T.white], r: .2, sp: 5, up: 5, g: 13 }); break;
       case 'eat': if (e.x != null) { const f = flying.find(f => f.t >= 1) || flying[0]; f.t = 0; f.x = e.x; f.z = e.z; f.k = e.k; } r.headS = 1.16; break;
@@ -114,23 +126,23 @@ export async function createView(canvas, step = () => {}) {
       // little springs: hop into a drift, squash on landing
       r.vhop -= 26 * dt; r.hop = Math.max(0, r.hop + r.vhop * dt); if (!r.hop) r.vhop = Math.max(0, r.vhop); r.vsq += (-r.sq * 260 - r.vsq * 16) * dt; r.sq = clamp(r.sq + r.vsq * dt, -.3, .3);
       r.headS += (1 - r.headS) * Math.min(1, dt * 7); r.vis += ((k.drift ? k.drift * .20 : 0) - r.vis) * Math.min(1, dt * 9);
-      const spin = k.spin > 0 ? ease(1 - k.spin / HIT) * Math.PI * 4 : 0, tilt = k.path || k.air ? 0 : (height(k.s + 1.2) - height(k.s - 1.2)) / 2.4;
+      const spin = k.spin > 0 ? ease(1 - k.spin / HIT) * Math.PI * 4 : 0, wood = k.path ? 0 : ply(k.s, k.off), tilt = k.path || k.air ? 0 : wood ? JUMP.top / JUMP.l : (height(k.s + 1.2) - height(k.s - 1.2)) / 2.4;
       m.position.set(x, y + r.hop, z); m.rotation.set(-Math.atan(tilt) - (k.air ? clamp(k.vy * .025, -.2, .22) : 0), h + r.vis + spin, 0, 'YXZ');
       r.roll += (clamp(k.steer * .05 + k.drift * -.11, -.2, .2) - r.roll) * Math.min(1, dt * 8);
       const rough = k.ground === 2 ? .05 : k.ground === 1 ? .025 : .008, c = u.chassis; c.position.y = Math.abs(Math.sin(now * 17 + i * 2)) * rough * Math.min(1, k.v / 14); c.rotation.z = r.roll + (k.zoom > 0 ? Math.sin(now * 40) * .05 : 0); c.rotation.x = k.boost > 0 || k.zoom > 0 ? -.07 : 0; c.scale.set(1 - r.sq * .45, 1 + r.sq, 1 - r.sq * .45);
-      for (const w of u.wheels) { w.roll = (w.roll || 0) + k.v * dt / w.r; w.mesh.rotation.set(w.roll, w.front ? k.steer * .42 : 0, 0, 'YXZ'); }
+      turnWheels(u, dt, k.v, k.steer * .42, { hard: k.id === 'cocker' && k.active > 0 });
       // the cone goes behind the face, and long is long
       u.cone.visible = k.cone; const isLong = k.id === 'dachshund' && k.active > 0; r.long += ((isLong ? 1 : 0) - r.long) * Math.min(1, dt * 8);
       const L = r.long > .03 && k.id === 'dachshund'; u.shell.visible = !L; for (const w of u.wheels) w.mesh.visible = !L;
       if (L) { long.visible = true; long.position.copy(m.position); long.rotation.copy(m.rotation); long.scale.set(.25 + .75 * r.long, 1, 1); u.pivot.position.set(long.userData.neck[0] * long.scale.x, long.userData.neck[1], long.userData.neck[2]); } else u.pivot.position.set(...u.def.neck);
       if (k.id === 'persian' && k.active > 0) { rope.visible = true; rope.position.set(x, y, z); rope.rotation.y = now * 1.3; const s = Math.min(1, (6 - k.active) * 5, k.active * 5); rope.scale.set(.6 + .4 * s, s, .6 + .4 * s); }
       u.head.scale.setScalar(r.headS * (k.id === 'husky' && k.active > 0 ? 1.12 + Math.sin(now * 55) * .05 : 1));
-      if (L) { shadows.add(x, y, z, h, -Math.atan(tilt), 4.9 * long.scale.x, .7); } else shadows.add(x, k.path ? 0 : height(k.s), z, m.rotation.y, -Math.atan(tilt), 1.35, u.def.length * .5 + .35);
+      if (L) { shadows.add(x, y, z, h, -Math.atan(tilt), 4.9 * long.scale.x, .7); } else shadows.add(x, k.path ? 0 : height(k.s) + wood, z, m.rotation.y, -Math.atan(tilt), 1.35, u.def.length * .5 + .35);
       dust(k, r, x, y, z, h, dt, mine);
     }
     if (ghost) moveGhost(t);
     moveCamera(dt, now);
-    const M1 = moveThings(dt, now, alpha); world.tick(now, dt); if (race.cow.n !== world.seen) { world.seen = race.cow.n; world.cow.position.set(race.cow.x, 0, race.cow.z); world.cow.rotation.y = race.cow.h; renderer.shadowMap.needsUpdate = true; }
+    const M1 = moveThings(dt, now, alpha); world.tick(now, dt, race); if (race.cow.n !== world.seen) { world.seen = race.cow.n; world.cow.position.set(race.cow.x, 0, race.cow.z); world.cow.rotation.y = race.cow.h; renderer.shadowMap.needsUpdate = true; }
     rec[you.i].m.userData.head.getWorldPosition(V); guard(camera.position, V, .78); shadows.end(); puffs.tick(dt);
     // everybody looks at you. Nobody looks at the road
     for (let i = 0; i < rec.length; i++) { const k = race.karts[i], r = rec[i]; const want = k.spin > 0 ? Math.sin(k.spin * 14) * .3 : k.stop > 0 ? .3 : k.swerve > 0 ? Math.sin(now * 20) * .2 : -k.drift * .17 - k.steer * .05 + (k.zoom > 0 ? Math.sin(now * 32 + 1) * .14 : 0); r.lean += (want - r.lean) * Math.min(1, dt * 10); stareAt(r.m, camera, { lean: r.lean, off: i % 2 ? .2 : -.2 }); }
@@ -149,12 +161,15 @@ export async function createView(canvas, step = () => {}) {
     else if (k.drift) { r.puff = mine ? .035 : .07; let n = 0; while (n < 3 && k.held >= DRIFT[n]) n++; for (const s of [-1, 1]) puffs.add(bx + lx * s, y + .18, bz + lz * s, { vx: -k.drift * Math.cos(h) * 1.5, vz: k.drift * Math.sin(h) * 1.5, vy: .9 + n * .4, r: .17 + n * .05, life: .34 + n * .04, col: n ? STAGE[n] : T.cream, grow: 1.6 }); }
     else if (k.ground === 3 && k.v > 5) { r.puff = .04; puffs.add(bx, y + .2, bz, { vx: (Math.random() - .5) * 6, vz: (Math.random() - .5) * 6, vy: 4, g: 12, r: .22, life: .45, col: Math.random() < .5 ? T.sky : T.white }); }
     else if (k.ground === 2 && k.v > 5) { r.puff = .07; puffs.add(bx + lx * (Math.random() - .5) * 2, y + .15, bz + lz * (Math.random() - .5) * 2, { ...back, vy: 2.4, g: 8, r: .15, life: .42, col: Math.random() < .5 ? '#5a8656' : '#879b70' }); }
+    else if (k.id === 'cocker' && k.active > 0) { r.puff = .03; const a = h + (Math.random() - .5) * .42, s = 15 + Math.random() * 8; puffs.add(x + Math.sin(h) * 1.6, y + .7 + Math.random() * .9, z + Math.cos(h) * 1.6, { vx: Math.sin(a) * (k.v + s), vz: Math.cos(a) * (k.v + s), vy: .3, r: .13 + Math.random() * .1, life: .55, col: Math.random() < .6 ? T.white : T.sky, grow: 1.4 }); }
+    else if (k.id === 'poodle' && k.active > 0) { r.puff = .05; puffs.add(x + (Math.random() - .5) * 2, y + 1.3, z + (Math.random() - .5) * 2, { vx: Math.sin(h) * k.v * .4, vz: Math.cos(h) * k.v * .4, vy: 2.4 + Math.random() * 1.6, r: .14 + Math.random() * .14, life: .8, col: Math.random() < .5 ? T.white : '#cfe6fa', grow: .7 }); }
+    else if (k.id === 'rottweiler' && k.active > 0) { r.puff = .05; const s = Math.random() < .5 ? 1 : -1; puffs.add(x + lx * s, y + 2.6, z + lz * s, { vx: lx * s * 5, vz: lz * s * 5, vy: 3, g: 5, r: .2, life: .4, col: Math.random() < .5 ? '#d3202a' : T.white }); }
     else if (k.id === 'indie' && k.active > 0) { r.puff = .06; puffs.add(bx, y + .3, bz, { ...back, vy: 1.6, r: .2, life: .45, col: T.tan }); }
   }
   function moveThings(dt, now) {
-    race.boxes.forEach((b, i) => { b.pop = b.back > 0 ? 0 : Math.min(1, (b.pop ?? 1) + dt * 4); const s = b.back > 0 ? 0 : 1.0 * (b.pop < 1 ? ease(b.pop) * 1.05 : 1); boxes.setMatrixAt(i, M.compose(V.set(b.x, b.y + .32 + Math.sin(now * 2.4 + i) * .09, b.z), Q.setFromAxisAngle(U, now * 1.5 + i), S3.set(s, s, s))); }); boxes.instanceMatrix.needsUpdate = true;
-    const used = { biscuit: 0, ball: 0, poop: 0, cone: 0, vacuum: 0, can: 0, tape: 0 };
-    for (const o of race.loose) { const m = lying[o.kind][used[o.kind]++]; if (!m) continue; const p = Math.min(1, o.age * 4), hop = o.age < .5 ? Math.sin(o.age * 2 * Math.PI) * 1.2 : 0; m.visible = true; m.position.set(o.x, o.y + hop + (o.kind === 'ball' ? .45 : o.kind === 'cone' ? 1 : 0), o.z); m.rotation.y = o.kind === 'poop' ? o.id : now * 1.6; m.rotation.x = o.kind === 'cone' ? -.5 : 0; m.scale.setScalar((o.kind === 'poop' ? 1.05 : o.kind === 'cone' ? .8 : .95) * (.3 + .7 * p)); shadows.add(o.x, o.y, o.z, 0, 0, .6, .6); }
+    race.boxes.forEach((b, i) => { b.pop = b.back > 0 ? 0 : Math.min(1, (b.pop ?? 1) + dt * 4); const s = b.back > 0 ? 0 : 1.0 * (b.pop < 1 ? ease(b.pop) * 1.05 : 1); if (b.up && s) shadows.add(b.x, 1.0, b.z, 0, 0, .6, .6); boxes.setMatrixAt(i, M.compose(V.set(b.x, b.y + .32 + Math.sin(now * 2.4 + i) * .09, b.z), Q.setFromAxisAngle(U, now * 1.5 + i), S3.set(s, s, s))); }); boxes.instanceMatrix.needsUpdate = true;
+    const used = Object.fromEntries(Object.keys(lying).map(k => [k, 0]));
+    for (const o of race.loose) { const m = lying[o.kind][used[o.kind]++]; if (!m) continue; if (o.kind === 'soap') { foam(m, o); continue; } const p = Math.min(1, o.age * 4), hop = o.age < .5 ? Math.sin(o.age * 2 * Math.PI) * 1.2 : 0; m.visible = true; m.position.set(o.x, o.y + hop + (o.kind === 'ball' ? .45 : o.kind === 'cone' ? 1 : 0), o.z); m.rotation.y = o.kind === 'poop' ? o.id : now * 1.6; m.rotation.x = o.kind === 'cone' ? -.5 : 0; m.scale.setScalar((o.kind === 'poop' ? 1.05 : o.kind === 'cone' ? .8 : .95) * (.3 + .7 * p)); shadows.add(o.x, o.y, o.z, 0, 0, .6, .6); }
     for (const k in lying) for (let i = used[k]; i < lying[k].length; i++) lying[k][i].visible = false;
     balls.forEach((m, i) => { const b = race.balls[i]; m.visible = !!b; if (b) { m.position.set(b.x, b.y, b.z); m.rotation.x += dt * 12; shadows.add(b.x, b.path ? 0 : height(b.s), b.z, 0, 0, .5, .5); } });
     vacs.forEach((m, i) => { const v = race.vacs[i]; m.visible = !!v; if (v) { m.position.set(v.x, v.y, v.z); m.rotation.y = v.h + Math.sin(now * 9) * .12; m.scale.setScalar(1.15); shadows.add(v.x, v.y, v.z, v.h, 0, .9, 1.6); if (Math.random() < .5) puffs.add(v.x, v.y + .4, v.z, { r: .18, life: .35, col: T.slate }); } });
@@ -164,6 +179,7 @@ export async function createView(canvas, step = () => {}) {
     // the washing moves for whoever goes through it
     for (const h of world.sheets) for (const k of race.karts) if (!k.path && k.off < -.1 && k.off > -5.4 && Math.abs(wrap(k.s - h.s)) < 1.3 && h.hit < .6) { h.hit = 1; if (k === you && api.onSheet) api.onSheet(); }
   }
+  const foam = (m, o, life = 9) => { m.visible = true; m.position.set(o.x, o.y + .02, o.z); m.rotation.set(0, o.id * 1.7, 0); const s = Math.min(1, o.age * 5) * clamp((life - o.age) * 1.6, .05, 1) * (1 + (o.id % 5) * .05); m.scale.set(s, s, s); };
   function moveGhost(t) {
     const g = ghost.g, m = ghost.m, on = t < g.time + 1.5; m.visible = on; if (!on) return; g.at(Math.max(0, t), f0); m.position.set(f0.x, f0.y, f0.z); m.rotation.set(0, f0.h, 0, 'YXZ'); const y = rec[you.i], d = Math.hypot(f0.x - camera.position.x, f0.z - camera.position.z), o = .46 * Math.min(clamp((d - 5) / 4, 0, 1), clamp((Math.hypot(f0.x - y.cx, f0.z - y.cz) - 1.8) / 3, 0, 1)), q = m.userData; m.visible = o > .02; for (const t of ghost.mk) t.opacity = o; ghost.pos.set(f0.x, f0.y + q.def.neck[1] + q.head.position.y + q.head.userData.halfHeight + .5, f0.z);
     shadows.add(f0.x, f0.y, f0.z, f0.h, 0, 1.1, 1.3);
@@ -188,8 +204,9 @@ export async function createView(canvas, step = () => {}) {
   const room = new THREE.Scene(); room.background = new THREE.Color('#F7F6F2'); { const s = new THREE.DirectionalLight(0xffffff, Math.PI * .45); s.position.set(-.5, .9, .8); room.add(s, new THREE.HemisphereLight(0xffffff, 0xe6e0e4, Math.PI * .8)); }
   const roomCam = new THREE.PerspectiveCamera(26, 1, .1, 80), roomShadow = new THREE.Mesh(new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#dedbd3' })); room.add(roomShadow); let shown = null, pop = 1;
   function showroom(id, rect, dt, now) {
-    resize(); const m = racer(id, true); if (shown !== m) { if (shown && shown.parent === room) scene.add(shown), shown.visible = false; shown = m; room.add(m); pop = 0; }
-    pop = Math.min(1, pop + dt * 4.5); const u = m.userData, bounce = 1 + Math.sin(pop * Math.PI) * .07; m.visible = true; m.position.set(0, 0, 0); m.rotation.set(0, now * .55 + .5, 0); m.scale.setScalar(bounce); u.chassis.position.y = 0; u.chassis.rotation.set(0, 0, 0); u.chassis.scale.set(1, 1, 1); u.cone.visible = false; u.shell.visible = true; u.pivot.position.set(...u.def.neck); u.head.scale.setScalar(1); for (const w of u.wheels) { w.mesh.visible = true; w.mesh.rotation.set(0, w.front ? .3 : 0, 0, 'YXZ'); }
+    resize(); if (!faces[id]) { face(id).catch(() => {}); if (shown) { scene.add(shown); shown.visible = false; shown = null; } roomShadow.scale.setScalar(.001); return chalk.render(room, roomCam); }
+    const m = racer(id, true); if (shown !== m) { if (shown && shown.parent === room) scene.add(shown), shown.visible = false; shown = m; room.add(m); pop = 0; }
+    pop = Math.min(1, pop + dt * 4.5); const u = m.userData, bounce = 1 + Math.sin(pop * Math.PI) * .07; m.visible = true; m.position.set(0, 0, 0); m.rotation.set(0, now * .55 + .5, 0); m.scale.setScalar(bounce); u.chassis.position.y = 0; u.chassis.rotation.set(0, 0, 0); u.chassis.scale.set(1, 1, 1); u.cone.visible = false; u.shell.visible = true; u.pivot.position.set(...u.def.neck); u.head.scale.setScalar(1); for (const w of u.wheels) { w.mesh.visible = true; if (w.fan) w.mesh.rotation.z = now * 5; else w.mesh.rotation.set(0, w.front ? .3 : 0, 0, 'YXZ'); }
     roomShadow.scale.set(u.def.length * .62, 1, u.def.length * .62);
     const top = u.def.neck[1] + u.head.position.y + u.head.userData.halfHeight, tall = top + .95, wide = Math.max(u.def.length * 1.38, 3.4), vh = 2 * Math.tan(13 * Math.PI / 180), d = Math.max(tall / vh * H / rect.height, wide / vh * H / rect.width); roomCam.aspect = W / H; roomCam.position.set(0, top * .5 + d * .2, d * .98); roomCam.lookAt(0, top * .5 - .02, 0); roomCam.setViewOffset(W, H, W / 2 - (rect.left + rect.width / 2), H / 2 - (rect.top + rect.height / 2), W, H); roomCam.updateMatrixWorld();
     stareAt(m, roomCam, { off: .2 }); return chalk.render(room, roomCam);
@@ -198,6 +215,6 @@ export async function createView(canvas, step = () => {}) {
   const leave = () => { if (wreck()) arena.stop(); race = null; };
   const leaveRoom = () => { if (shown) { shown.scale.setScalar(1); scene.add(shown); shown.visible = false; shown = null; } };
 
-  const api = { canvas, renderer, camera, icons, ready, get arena() { return arena; }, start: (r, o) => { leaveRoom(); start(r, o); }, before, event, frame, leave, showroom, gauge, get tier() { return tier; }, setTier, resize, get ghost() { return ghost; }, get size() { return [W, H]; } };
+  const api = { canvas, renderer, camera, icons, full: false, all, ready, get arena() { return arena; }, start: (r, o) => { leaveRoom(); start(r, o); }, before, event, frame, leave, showroom, gauge, get tier() { return tier; }, setTier, resize, get ghost() { return ghost; }, get size() { return [W, H]; } };
   resize(); await warm(scene, camera, chalk, () => document.hidden ? 0 : new Promise(r => setTimeout(r))); step(1); return api;
 }

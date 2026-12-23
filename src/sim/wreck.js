@@ -5,17 +5,17 @@
 // actually pointing. The tyres pull H back to h, and a good hit makes them lose that argument.
 import { PILLARS, PILLAR, CARS, CAR, RAMPS, RAMP, COW, SPOTS, STUFF, LITTER, RING, ring, wall, boxed, floor, wet, clear } from './arena.js';
 import { STILL, weigh, corner, touch, pole, bounce, part } from './body.js';
-import { PETS } from './pets.js';
+import { PETS, on } from './pets.js';
 import { plot } from './wreck-driver.js';
 import { DT, DRIFT, BURST } from './race.js';
 
 export { DT };
-export const TOP = 17, R = 1.1, FULL = 100, STAGES = [75, 50, 25];      // health left when the next bit falls off
-export const LONG = 4.7, LINE = 5.6, SHOUT = 17, PULL = 20;
-const TURN = 2.35, GRAV = 24, GRIP = 34, SOFT = 3.4, HURT = .08, EASE = .49;           // SOFT: slower than this and it is only a nudge
-export const REST = 1.9; const DASH = .55, WIND = .42;                                  // a lunge: how long it lasts, how long a rival rears up before it, how long until the next one
+export const TOP = 17.6, R = 1.1, FULL = 100, STAGES = [75, 50, 25];      // health left when the next bit falls off
+export const LONG = 4.7, LINE = 5.6, SHOUT = 19, PULL = 24, DESK = 17, GUST = 14;      // DESK: how far a register reaches. GUST: how far a fan does
+const TURN = 2.35, GRAV = 24, GRIP = 34, SOFT = 3.4, HURT = .08, EASE = .36;           // SOFT: slower than this and it is only a nudge
+export const REST = 1.6, REACH = 17; const DASH = .6, WIND = .42, BACK = 8.5;                                  // a lunge: how long it lasts, how long a rival rears up before it, how long until the next one
 const YOURS = 1.35, PER = 420, WHOLE = 15000;                             // your hits count for a little more. rupees for a point of damage, and for finishing it
-const BODY = { indie: [1.1, 1.1], labrador: [1.2, 1.2], husky: [1.15, .97], dachshund: [.66, 1.95], ginger: [1, 1], black: [1.25, 1.22], persian: [1.14, 1.05], tuxedo: [1.02, 1.28] };
+const BODY = { indie: [1.1, 1.1], labrador: [1.2, 1.2], husky: [1.15, .97], dachshund: [.66, 1.95], ginger: [1, 1], black: [1.25, 1.22], persian: [1.14, 1.05], tuxedo: [1.02, 1.28], golden: [1.1, 1.22], shepherd: [1.05, 1.02], rottweiler: [1.08, 1.34], cocker: [1.05, 1.2], poodle: [1.12, 1.42], dane: [1.0, 1.24] };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, hit = {}, q0 = {}, q1 = {};
 const turnTo = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; else if (d < -Math.PI) d += Math.PI * 2; return d; };
 const BAG = { biscuit: 22, ball: 25, poop: 11, cone: 13, can: 17, tape: 12 }, WORN = { biscuit: 17, ball: 20, poop: 8, cone: 18, can: 12, tape: 30, vacuum: 9 };
@@ -31,12 +31,12 @@ export class Wreck {
     this.stuff = LITTER.map(([kind, x, z, h], i) => ({ i, kind, x, z, y: 0, h, vx: 0, vz: 0, vy: 0, r: STUFF[kind].r, tip: 0, tw: 0, dir: h, w: 0, busy: 0, down: false, by: -1 }));
   }
   newKart(id, i, n) {
-    const a = (i + .5) / n * Math.PI * 2, x = Math.sin(a) * 21, z = Math.cos(a) * 21, h = a + Math.PI, [bw, bl] = BODY[id];
+    const a = (i + .5) / n * Math.PI * 2, x = Math.sin(a) * 24, z = Math.cos(a) * 24, h = a + Math.PI, [bw, bl] = BODY[id];
     const k = { i, id, pet: PETS[id], heavy: 1 + (PETS[id].weight - 1) * .5, bw, bl, x, z, y: 0, vx: 0, vz: 0, vy: 0, air: false, h, H: h, w: 0, d: h, v: 0, slip: 0, steer: 0, path: 0, ground: 0, gy: 0, s: Math.sin(h), c: Math.cos(h),
       lx: 0, lz: 0, lvx: 0, lvz: 0, ox: 0, oz: 0, flip: 0, flipT: 1, turns: 0, fx: 0, fz: 1,                                // how it leans, and a somersault if it is in one
       hp: FULL, stage: 0, taped: 0, wrecks: 0, dealt: 0, bill: 0, tally: {}, out: 0, place: 0, by: -1, byT: 0, thrown: 0, daze: 0, mercy: 0, swing: 0, recent: [], rub: [], beyond: 0,
-      drift: 0, held: 0, tight: 0, boost: 0, zoom: 0, item: null, cone: false, can: 0, power: 0, active: 0, spin: 0, stop: 0, safe: 0, bump: 0, dash: 0, rest: 0, wind: 0, yours: 0, done: 0, help: i === this.you ? 1 : 0,
-      in: { steer: 0, drift: false, tight: 0, use: false, fire: false }, mind: { t: this.rand() * .4, kind: '', to: -1, off: 0, hold: 0, want: .6 + this.rand() * 1.4, stuck: 0, flee: 0, skill: .5 + this.rand() * .5, wob: this.rand() * 6 } };
+      drift: 0, held: 0, tight: 0, boost: 0, zoom: 0, item: null, cone: false, can: 0, power: 0, active: 0, spin: 0, stop: 0, safe: 0, bump: 0, dash: 0, rest: 0, wind: 0, yours: 0, done: 0, help: i === this.you ? 1 : 0, lock: -1, leap: null, drip: 0, blown: 0, jam: 0, free: 0, px: 0, pz: 0,
+      in: { steer: 0, drift: false, tight: 0, back: 0, use: false, fire: false }, mind: { t: this.rand() * .4, kind: '', to: -1, off: 0, hold: 0, want: .6 + this.rand() * 1.4, stuck: 0, flee: 0, skill: .5 + this.rand() * .5, wob: this.rand() * 6 } };
     weigh(k, k.heavy); k.im0 = k.im; k.ii0 = k.ii; return k;
   }
   say(type, k, more) { this.events.push({ type, k: k ? k.i : -1, ...more }); }
@@ -48,9 +48,9 @@ export class Wreck {
     this.ring = ring(this.t);
     for (const k of this.karts) {
       if (k.out) { k.out += dt; if (k.out < 6) this.slide(k, dt); continue; }
-      if (this.over) Object.assign(k.in, { steer: 0, drift: false, tight: 0, use: false, fire: false });   // it has won. it rolls to a stop and sits there
+      if (this.over) Object.assign(k.in, { steer: 0, drift: false, tight: 0, back: 0, use: false, fire: false });   // it has won. it rolls to a stop and sits there
       else if (k.i !== this.you || k.auto) plot(this, k, dt);
-      if (go) { if (!this.over) this.act(k); this.drive(k, dt); }
+      if (go) { if (!this.over) this.act(k); if (k.leap) this.fly(k, dt); else this.drive(k, dt); }
     }
     if (!go) return;
     for (const k of this.karts) { const f = k.out || this.calm(k) ? 1 / 30 : 1; k.im = k.im0 * f; k.ii = k.ii0 * f; }
@@ -62,17 +62,20 @@ export class Wreck {
   /* ---------- driving ---------- */
   drive(k, dt) {
     const p = k.pet, inp = k.in;
-    if (k.dash > 0 && k.dash <= dt && k.aim >= 0 && !k.struck && !this.karts[k.aim].out && Math.hypot(this.karts[k.aim].x - k.x, this.karts[k.aim].z - k.z) < 7) this.say('missed', k, { at: k.aim });
-    for (const t of ['boost', 'zoom', 'spin', 'stop', 'safe', 'bump', 'daze', 'mercy', 'thrown', 'byT', 'can', 'dash', 'rest', 'yours']) if (k[t] > 0) k[t] = Math.max(0, k[t] - dt);
+    if (k.i !== this.you && k.dash > 0 && k.dash <= dt && k.aim >= 0 && !k.struck && !this.karts[k.aim].out && Math.hypot(this.karts[k.aim].x - k.x, this.karts[k.aim].z - k.z) < 7) this.say('missed', k, { at: k.aim });
+    for (const t of ['boost', 'zoom', 'spin', 'stop', 'safe', 'bump', 'daze', 'mercy', 'thrown', 'byT', 'can', 'dash', 'rest', 'yours', 'blown']) if (k[t] > 0) k[t] = Math.max(0, k[t] - dt);
     for (let i = 0; i < 8; i++) { if (k.recent[i] > 0) k.recent[i] -= dt; if (k.rub[i] > 0) k.rub[i] -= dt; }
     if (k.active > 0) { k.active = Math.max(0, k.active - dt); if (!k.active) { k.swing = 0; this.say('fade', k); } }
     this.charge(k, dt * .013); if (k.wind > 0) { if (k.spin || k.stop || k.air || k.daze > .3) k.wind = 0; else if ((k.wind -= dt) <= 0) { k.wind = 0; this.go(k); } }
-    const out = k.spin > 0 || k.stop > 0, wild = k.zoom > 0, sharp = k.id === 'indie' && k.active > 0, long = k.id === 'dachshund' && k.active > 0, dash = k.dash > 0, slick = !k.air && !sharp && !dash && wet(k.x, k.z); k.ground = slick ? 1 : 0;
+    if (k.help) { const o = this.aim(k); k.lock = o ? o.i : -1; k.bl = BODY[k.id][1] + (k.dash > 0 && !k.struck ? .4 : 0); }        // and its nose is a little longer than it looks
+    // wedged between a ramp and a parked car, or nose to nose with somebody: after a moment it backs out by itself, nose towards the open
+    if (k.free > 0) k.free -= dt; else if (k.v < 2.2 && this.t > 1 && !this.over && !k.spin && !k.stop && !k.air && !k.wind && k.daze <= 0 && !(inp.back > .3)) { if ((k.jam += dt) > .8) { k.jam = 0; k.free = .85; } } else k.jam = 0;
+    const out = k.spin > 0 || k.stop > 0, wild = k.zoom > 0, back = (inp.back > .3 || k.free > 0) && !out && !wild && !k.dash, cross = on(k, 'rottweiler'), sharp = k.id === 'indie' && k.active > 0, long = k.id === 'dachshund' && k.active > 0, dash = k.dash > 0, slick = !k.air && !sharp && !dash && wet(k.x, k.z); k.ground = slick ? 1 : 0;
     const hold = k.air ? 0 : k.spin > 0 ? .07 : k.daze > 0 ? clamp(1 - k.daze / .6, .1, 1) : 1;                  // how much say the tyres have
     let steer = clamp(inp.steer, -1, 1); if (wild) steer = clamp(steer * .8 + Math.sin(this.t * 6.1 + k.i) * .3, -1, 1);
     k.steer += (steer - k.steer) * Math.min(1, dt * 13);
 
-    if (!k.drift && inp.drift && !out && !dash && !k.air && k.daze < .2 && k.v > 5 && !long && Math.abs(inp.steer) > .3) { k.drift = Math.sign(inp.steer); k.held = 0; this.say('drift', k); }
+    if (!k.drift && inp.drift && !out && !dash && !k.air && k.daze < .2 && k.v > 5 && !long && !back && Math.abs(inp.steer) > .3) { k.drift = Math.sign(inp.steer); k.held = 0; this.say('drift', k); }
     if (k.drift && (!inp.drift || out || inp.steer * k.drift < -.3)) {
       let n = 0; while (n < 3 && k.held >= DRIFT[n]) n++;
       if (n && !out) { this.kick(k, BURST[n - 1] * .8); this.say('burst', k, { n }); }
@@ -82,8 +85,9 @@ export class Wreck {
     let yaw = 0;
     if (!out) {
       if (k.drift) { k.tight += (clamp(inp.tight, 0, 1) - k.tight) * Math.min(1, dt * 9); yaw = k.drift * (2.5 + 1.3 * k.tight); if (!k.air) { k.held += dt * (.8 + .4 * k.tight); this.charge(k, dt * .045); } }
-      else yaw = k.steer * TURN * p.grip * (sharp ? 1.7 : wild ? .6 : dash ? .4 : 1) * Math.min(1, .5 + k.v / 12);
-      yaw *= .4 + .6 * Math.max(hold, k.air ? .5 : 0); if (k.help && !k.drift && !wild && Math.abs(k.steer) < .5) yaw += this.lend(k) * hold;
+      else yaw = k.steer * TURN * p.grip * (sharp ? 1.7 : wild ? .6 : dash ? .4 : cross ? 1.2 : 1) * Math.min(1, .5 + k.v / 12);
+      if (back && k.free > 0) { const q = Math.hypot(k.x, k.z) || 1; yaw = clamp(turnTo(k.h, Math.atan2(k.px - .7 * k.x / q, k.pz - .7 * k.z / q)) * 5, -3.2, 3.2); }
+      yaw *= .4 + .6 * Math.max(hold, k.air ? .5 : 0); if (k.help && !k.drift && !wild && !back) yaw += dash ? this.home(k) : Math.abs(k.steer) < .5 ? this.lend(k) * hold : 0;
     }
     k.h += yaw * dt;
     // and where it ends up pointing
@@ -93,14 +97,14 @@ export class Wreck {
 
     // tyres: they roll forwards, they resist going sideways, and past a point they let go
     const s = Math.sin(long ? k.h : k.H), c = Math.cos(long ? k.h : k.H); let f = k.vx * s + k.vz * c, l = k.vx * c - k.vz * s;
-    const top = this.over ? 0 : TOP * p.speed * (wild ? 1.5 : dash ? 1.55 : k.wind > 0 ? .55 : k.boost > 0 ? 1.38 : 1) * (k.drift ? .92 : 1 - .05 * k.steer * k.steer) * (sharp ? 1.06 : 1) * (long ? .8 : 1);
+    const top = this.over ? 0 : TOP * p.speed * (wild ? 1.5 : dash ? (k.help && k.aim >= 0 ? 1.95 : 1.55) : k.wind > 0 ? .55 : k.boost > 0 ? 1.38 : 1) * (k.drift ? .92 : 1 - .05 * k.steer * k.steer) * (sharp ? 1.06 : cross ? 1.12 : 1) * (long ? .8 : 1);
     if (!k.air) {
-      if (k.stop > 0) { const q = Math.exp(-dt * 8); f *= q; l *= q; }
+      if (back) { f = f > .5 ? f - Math.min(f, (30 + f) * dt * hold) : Math.max(-BACK, f - 20 * dt * hold); const most = GRIP * (slick ? .3 : 1) * dt; l -= clamp(l * Math.min(1, dt * 11), -most, most); } else if (k.stop > 0) { const q = Math.exp(-dt * 8); f *= q; l *= q; }
       else {
         const pull = out ? 0 : hold;
-        if (f < top) f += Math.min(top - f, ((top - f) * (k.boost > 0 || wild || dash ? 3.5 : 1.55 * p.pickup) + 3) * (f < 0 ? 2.4 : 1) * pull * dt); else f += (top - f) * (1 - Math.exp(-dt * (k.wind > 0 ? 5 : 1.8)));
+        if (f < top) f += Math.min(top - f, ((top - f) * (dash && k.help ? 6 : k.boost > 0 || wild || dash ? 3.5 : 1.55 * p.pickup) + 3) * (f < 0 ? 2.4 : 1) * pull * dt); else f += (top - f) * (1 - Math.exp(-dt * (k.wind > 0 ? 5 : 1.8)));
         f *= Math.exp(-dt * (1 - pull) * .8);
-        const mu = GRIP * (k.drift ? .42 : wild ? .55 : sharp ? 1.7 : dash ? 1.4 : 1) * (slick ? .3 : 1) * (out ? .3 : .3 + .7 * hold), most = mu * dt; l -= clamp(l * Math.min(1, dt * 11), -most, most);
+        const mu = GRIP * (k.drift ? (k.help ? .62 : .42) : wild ? .55 : sharp ? 1.7 : dash ? 1.4 : 1) * (slick ? .3 : 1) * (out ? .3 : .3 + .7 * hold), most = mu * dt; l -= clamp(l * Math.min(1, dt * 11), -most, most);
       }
     }
     k.slip = k.air ? 0 : l; k.vx = s * f + c * l; k.vz = c * f - s * l; k.x += k.vx * dt; k.z += k.vz * dt;
@@ -118,12 +122,16 @@ export class Wreck {
   }
   slide(k, dt) { const v = Math.hypot(k.vx, k.vz), q = v > .01 ? Math.max(0, v - 13 * dt * (k.air ? 0 : 1)) / v : 0; k.vx *= q; k.vz *= q; k.w *= Math.exp(-dt * (k.air ? .5 : 3.5)); k.H += k.w * dt; k.x += k.vx * dt; k.z += k.vz * dt; this.settle(k, dt); k.v = v; }
   // off the ground, and right round if it was hit hard enough: the somersault is timed to end on the wheels
-  pop(k, vy, turns = 0, nx = 0, nz = 0) { if (turns && !k.turns) vy = Math.max(vy, turns > 1 ? 9.4 : 7.8); if (vy < 1.4) return; k.vy = Math.max(k.vy, vy); if (!k.air) { k.air = true; k.y += .02; } if (turns && !k.turns) { k.flip = 0; k.turns = turns; k.flipT = (k.vy + Math.sqrt(k.vy * k.vy + 2 * GRAV * Math.max(0, k.y - k.gy))) / GRAV; k.fx = nx; k.fz = nz; } }
+  pop(k, vy, turns = 0, nx = 0, nz = 0) { if (k.i === this.you && turns < 1 && !this.over && k.hp > 0 && k.thrown > 0) vy *= .5; if (turns && !k.turns) vy = Math.max(vy, turns > 1 ? 9.4 : 7.8); if (vy < 1.4) return; k.vy = Math.max(k.vy, vy); if (!k.air) { k.air = true; k.y += .02; } if (turns && !k.turns) { k.flip = 0; k.turns = turns; k.flipT = (k.vy + Math.sqrt(k.vy * k.vy + 2 * GRAV * Math.max(0, k.y - k.gy))) / GRAV; k.fx = nx; k.fz = nz; } }
   // for the person playing: if somebody is nearly dead ahead, lean towards them
   lend(k) {
-    let best = .55, turn = 0; for (const o of this.karts) { if (o === k || o.out || this.calm(o)) continue; const dx = o.x + o.vx * .25 - k.x, dz = o.z + o.vz * .25 - k.z, d = Math.hypot(dx, dz); if (d > 16 || d < 1.5) continue; const a = turnTo(k.h, Math.atan2(dx, dz)); if (Math.abs(a) < best) { best = Math.abs(a); turn = a; } }
-    return clamp(turn * 3, -.95, .95);
+    let best = .62, turn = 0; for (const o of this.karts) { if (o === k || o.out || this.calm(o)) continue; const dx = o.x + o.vx * .25 - k.x, dz = o.z + o.vz * .25 - k.z, d = Math.hypot(dx, dz); if (d > 26 || d < 1.5) continue; const a = turnTo(k.h, Math.atan2(dx, dz)); if (Math.abs(a) < best) { best = Math.abs(a); turn = a; } }
+    return clamp(turn * 3.4, -1.15, 1.15) * (1 - Math.abs(k.steer));
   }
+  // who a lunge would go for right now. the ring on the ground is under this one
+  aim(k) { let best = 1.1, who = null; for (const o of this.karts) { if (o === k || o.out || o.leap) continue; const dx = o.x + o.vx * .2 - k.x, dz = o.z + o.vz * .2 - k.z, d = Math.hypot(dx, dz); if (d > REACH) continue; const a = Math.abs(turnTo(k.h, Math.atan2(dx, dz))), s = a + d * .016 - (o.i === k.lock ? .12 : 0); if (a < .85 && s < best) { best = s; who = o; } } return who; }
+  // and once it has gone, it does not let go
+  home(k) { const o = k.aim >= 0 ? this.karts[k.aim] : null; if (!o || o.out || k.struck) return 0; const dx = o.x + o.vx * .12 - k.x, dz = o.z + o.vz * .12 - k.z, a = turnTo(k.h, Math.atan2(dx, dz)); return Math.abs(a) < 1.3 ? clamp(a * 9, -3.2, 3.2) : 0; }
   kick(k, secs) { k.boost = Math.min(2, Math.max(k.boost, secs) + Math.min(k.boost, secs) * .3); }
   charge(k, n) { if (k.active > 0 || k.out) return; const was = k.power; k.power = Math.min(1, k.power + n * k.pet.charge); if (was < 1 && k.power >= 1) this.say('ready', k); }
 
@@ -133,7 +141,7 @@ export class Wreck {
     const meet = (what, e) => {                                                                                        // hit: n points out of the wall, at the kart
       k.x += hit.nx * hit.d; k.z += hit.nz * hit.d; const nx = hit.nx, nz = hit.nz, hard = -(k.vx * nx + k.vz * nz); pin.x = hit.x; pin.z = hit.z;
       const drag = Math.abs(k.vx * -nz + k.vz * nx); bounce(pin, k, hit, hard > 2 ? e : 0, sharp ? 0 : .12, 1, .6);
-      if (k.out) return; this.knock(k, what, hard, hit.x, hit.z, nx, nz); if (drag > 8 && hard < 4 && what === 'wall') this.say('scrape', k, { x: hit.x, z: hit.z, v: drag });
+      if (k.out) return; k.px += (nx - k.px) * .3; k.pz += (nz - k.pz) * .3; this.knock(k, what, hard, hit.x, hit.z, nx, nz); if (drag > 8 && hard < 4 && what === 'wall') this.say('scrape', k, { x: hit.x, z: hit.z, v: drag });
       const s = Math.sin(k.h), c = Math.cos(k.h), into = -(s * nx + c * nz);                                            // nobody gets stuck with its nose in a wall
       if (into > .05) { const side = Math.sign(s * nz - c * nx) || 1, want = Math.atan2(nx * .4 + nz * side, nz * .4 - nx * side); k.h += clamp(turnTo(k.h, want), -5.4 * dt, 5.4 * dt); }
     };
@@ -156,7 +164,7 @@ export class Wreck {
         if (k.out > 6 || Math.abs(k.x - c.x) > 6 || Math.abs(k.z - c.z) > 6) continue;
         if (k.y > .95) { if (k.vy < 0 && k.y < CAR.top && !k.out && boxed(c, c.bw, c.bl, k.x, k.z) < .3) { k.y = CAR.top; k.vy = 5.5; c.rock = 1; this.dent(c, k, 9, k.x, k.z, true); } continue; }
         if (!touch(k, c, hit)) continue; part(k, c, hit); const hard = (k.vx - c.vx) * hit.nx + (k.vz - c.vz) * hit.nz, { x, z, nx, nz } = hit; bounce(k, c, hit, hard > 2 ? .3 : 0, .2, .7, 1);
-        if (k.out) continue; this.knock(k, 'car', hard, x, z, -nx, -nz); if (hard > 5) { c.rock = Math.min(1, hard / 14); this.dent(c, k, hard, x, z); }
+        if (k.out) continue; k.px += (-nx - k.px) * .3; k.pz += (-nz - k.pz) * .3; this.knock(k, 'car', hard, x, z, -nx, -nz); if (hard > 5) { c.rock = Math.min(1, hard / 14); this.dent(c, k, hard, x, z); }
         const s = Math.sin(k.h), q = Math.cos(k.h), into = s * nx + q * nz; if (into > .05) { const side = Math.sign(-s * nz + q * nx) || 1, want = Math.atan2(-nx * .4 - nz * side, -nz * .4 + nx * side); k.h += clamp(turnTo(k.h, want), -5 * dt, 5 * dt); }
       }
       if (v > .01 || Math.abs(c.w) > .01) {
@@ -195,19 +203,20 @@ export class Wreck {
     if (this.loose.length > 26) { const i = this.loose.findIndex(o => o.kind === 'part'); this.loose.splice(Math.max(0, i), 1); }
   }
   // knocked off its line: dazed, credited to whoever did it, and a wall in the way will hurt
-  reel(k, by, daze) { if (k.mercy > 0) daze *= .3; k.daze = Math.max(k.daze, daze); if (daze > .3) k.mercy = k.i === this.you ? 1.5 : .8; k.thrown = 1.2; k.by = by; k.byT = 6; k.drift = 0; k.held = 0; }
+  reel(k, by, daze) { if (k.i === this.you) daze *= .45; if (k.mercy > 0) daze *= .3; k.daze = Math.max(k.daze, daze); if (daze > .2) k.mercy = k.i === this.you ? 2 : .8; k.thrown = 1.2; k.by = by; k.byT = 6; k.drift = 0; k.held = 0; }
   shove(k, nx, nz, hard, turn = 0) { k.vx += nx * hard * k.im; k.vz += nz * hard * k.im; k.w += turn; }
   // things that hit without being a kart. true if it really cost them
   strike(k, by, how) {
-    if (k.out || k.safe > 0 || k.spin > 0) return false;
+    if (k.out || k.safe > 0 || k.spin > 0 || k.leap) return false;
     if (this.calm(k)) { this.say('reflect', k, { by }); return false; }
     if (k.cone) { k.cone = false; k.safe = .8; this.say('blocked-hit', k, { by }); return false; }
-    k.spin = .75; k.safe = 1.5; k.boost = 0; k.zoom = 0; k.drift = 0; k.held = 0; k.w = (this.rand() < .5 ? -1 : 1) * 15; this.say('hit', k, { by, how }); if (how !== 'poop') this.pop(k, 3.2); this.wear(k, { ball: 16, poop: 8, vacuum: 24, oops: 18 }[how] || 8, by); return true;
+    k.spin = k.i === this.you ? .5 : .75; k.safe = k.i === this.you ? 2.2 : 1.5; k.boost = 0; k.zoom = 0; k.drift = 0; k.held = 0; k.w = (this.rand() < .5 ? -1 : 1) * 15; this.say('hit', k, { by, how }); if (how !== 'poop') this.pop(k, 3.2); this.wear(k, { ball: 16, poop: 8, vacuum: 24, oops: 18, soap: 13 }[how] || 8, by); return true;
   }
   crash(dt) {
     const K = this.karts;
     for (let i = 0; i < K.length; i++) for (let j = i + 1; j < K.length; j++) {
-      const a = K[i], b = K[j]; if (a.out > 3 || b.out > 3) continue; const dx = b.x - a.x, dz = b.z - a.z, d2 = dx * dx + dz * dz; if (d2 > 25) continue;
+      const a = K[i], b = K[j]; if (a.out > 3 || b.out > 3 || a.leap || b.leap) continue; const dx = b.x - a.x, dz = b.z - a.z, d2 = dx * dx + dz * dz; if (d2 > 25) continue;
+      if (d2 < 11 && !a.out && !b.out && Math.abs(a.y - b.y) < 1.6) { if (on(a, 'rottweiler')) this.fling(a, b, dx, dz); if (on(b, 'rottweiler')) this.fling(b, a, -dx, -dz); }
       if (Math.abs(a.y - b.y) > 1.15) { if (d2 > 5) continue; const up = a.y > b.y ? a : b, dn = up === a ? b : a; if (up.vy < 0 && up.y - dn.y < 1.7 && !dn.out && !up.out && !up.turns) { up.vy = 6.5; up.y = dn.y + 1.7; this.say('squash', dn, { by: up.i }); this.land(up, dn); } continue; }
       if (!touch(a, b, hit)) continue; part(a, b, hit);
       const { nx, nz, x, z } = hit, va = a.vx * nx + a.vz * nz, vb = b.vx * nx + b.vz * nz, c = va - vb, ca = Math.max(0, va), cb = Math.max(0, -vb), all = ca + cb + .01, live = !a.out && !b.out;
@@ -227,6 +236,21 @@ export class Wreck {
       if (this.calm(k)) continue; if (k.cone) { k.cone = false; this.say('blocked-hit', k, { by: d.i }); continue; }
       this.say('bat', k, { by: d.i, x: k.x, z: k.z }); this.reel(k, d.i, .6); this.shove(k, uz * s, -ux * s, 15, s * 5); this.pop(k, 7, 1, uz * s, -ux * s); this.wear(k, 20, d.i);
     }
+  }
+  // a rottweiler in a pram, having a tantrum
+  fling(r, o, dx, dz) {
+    if ((r.recent[o.i] || 0) > 0 || this.calm(o)) return; r.recent[o.i] = o.recent[r.i] = .9; if (o.cone) { o.cone = false; this.say('blocked-hit', o, { by: r.i }); return; }
+    const d = Math.hypot(dx, dz) || 1, nx = dx / d, nz = dz / d; this.reel(o, r.i, .6); this.shove(o, nx, nz, 16, (this.rand() - .5) * 12); this.pop(o, 7, 1, nx, nz); const n = this.wear(o, 19, r.i); this.say('flung', o, { by: r.i, n, x: o.x, z: o.z, nx, nz });
+  }
+  // a great dane, on its way to sit on somebody
+  leap(k) {
+    let o = null, best = 1e9; for (const q of this.karts) { if (q === k || q.out || q.leap) continue; const dx = q.x - k.x, dz = q.z - k.z, d = Math.hypot(dx, dz), s = d + Math.abs(turnTo(k.h, Math.atan2(dx, dz))) * 5; if (d < 26 && s < best) { best = s; o = q; } }
+    if (!o) { this.kick(k, 1); this.pop(k, 8); return; } const d = Math.hypot(o.x - k.x, o.z - k.z); k.leap = { to: o.i, t: 0, T: .55 + d / 46, x: k.x, z: k.z, y: k.y }; k.drift = k.held = k.boost = k.dash = k.wind = 0;
+  }
+  fly(k, dt) {
+    const l = k.leap, o = this.karts[l.to]; l.t += dt; k.active = Math.max(k.active, .05); const u = Math.min(1, l.t / l.T); if (!o.out) { l.ox = o.x; l.oz = o.z; l.oy = o.y; } const x = l.x + (l.ox - l.x) * u, z = l.z + (l.oz - l.z) * u, dx = x - k.x, dz = z - k.z;
+    if (dx * dx + dz * dz > 1e-6) { k.h += turnTo(k.h, Math.atan2(dx, dz)) * Math.min(1, dt * 10); k.H = k.h; k.w = 0; } k.x = x; k.z = z; k.y = l.y + (l.oy - l.y) * u + Math.sin(u * Math.PI) * (2.6 + l.T * 2.6) + u * 1.3; k.air = true; k.vy = Math.cos(u * Math.PI) * 9; k.vx = dx / dt * .5; k.vz = dz / dt * .5; k.v = Math.hypot(k.vx, k.vz); k.d = k.h; k.s = Math.sin(k.H); k.c = Math.cos(k.H); k.ox = k.vx; k.oz = k.vz;
+    if (u < 1) return; k.leap = null; k.vx = o.vx * .6; k.vz = o.vz * .6; k.vy = 6.5; if (o.out) return; this.say('squash', o, { by: k.i }); k.recent[o.i] = 0; this.land(k, o); if (!o.out && !this.calm(o)) { o.stop = Math.max(o.stop, o.i === this.you ? .4 : .7); o.vx *= .3; o.vz *= .3; }
   }
   // pushing against somebody turns you off them, so nobody sits there leaning
   slip(k, nx, nz, dt) { const s = Math.sin(k.h), c = Math.cos(k.h), side = Math.sign(s * nz - c * nx) || 1; return side * 2.6 * dt; }
@@ -252,23 +276,31 @@ export class Wreck {
   draw(k) { const B = k.hp < 45 ? WORN : BAG; let n = 0; for (const i in B) if (i !== 'vacuum' || !this.vacs.length) n += B[i]; let r = this.rand() * n; for (const i in B) { if (i === 'vacuum' && this.vacs.length) continue; r -= B[i]; if (r < 0) return i; } return 'biscuit'; }
   // nothing in its hands, so it throws itself. rivals rear up first, so you can see it coming and not be there
   lunge(k) { if (k.rest > 0 || k.dash > 0 || k.wind > 0 || k.air || k.spin || k.stop || k.out || k.daze > .3 || (k.id === 'dachshund' && k.active > 0)) return; if (k.i === this.you && !k.auto) this.go(k); else { k.wind = WIND; this.say('wind', k); } }
-  go(k) { k.dash = DASH; k.struck = false; k.aim = k.i !== this.you && k.mind.kind === 'kart' ? k.mind.to : -1; k.rest = k.i === this.you ? REST : 3 + this.rand() * 2.4; k.drift = 0; k.held = 0; if (k.i === this.you) { const a = this.near(k), u = Math.sin(a), v = Math.cos(a), vx = k.vx; k.h += a; k.H += a * .8; k.vx = vx * v + k.vz * u; k.vz = k.vz * v - vx * u; } k.vx += Math.sin(k.h) * 7; k.vz += Math.cos(k.h) * 7; this.say('dash', k); }
-  // a thumb is not a rifle: a lunge bends a little towards whoever it was meant for
-  near(k) { let best = 1, by = 0; for (const o of this.karts) { if (o === k || o.out) continue; const dx = o.x - k.x, dz = o.z - k.z, d = Math.hypot(dx, dz); if (d > 12) continue; const t = d / 24, a = turnTo(k.h, Math.atan2(dx + (o.vx - k.vx * .15) * t, dz + (o.vz - k.vz * .15) * t)), s = Math.abs(a) + d * .02; if (Math.abs(a) < .75 && s < best) { best = s; by = a; } } return clamp(by, -.42, .42); }
+  go(k) {
+    k.dash = DASH; k.struck = false; k.rest = k.i === this.you ? REST : 3 + this.rand() * 2.4; k.drift = 0; k.held = 0;
+    // a thumb is not a rifle: yours bends towards whoever it was meant for
+    if (k.i === this.you) { const o = this.aim(k); k.aim = o ? o.i : -1; if (o) { const d = Math.hypot(o.x - k.x, o.z - k.z), t = d / 25, a = clamp(turnTo(k.h, Math.atan2(o.x + (o.vx - k.vx * .15) * t - k.x, o.z + (o.vz - k.vz * .15) * t - k.z)), -.75, .75), u = Math.sin(a), v = Math.cos(a), vx = k.vx; k.h += a; k.H += a * .85; k.vx = vx * v + k.vz * u; k.vz = k.vz * v - vx * u; } }
+    else k.aim = k.mind.kind === 'kart' ? k.mind.to : -1;
+    k.vx += Math.sin(k.h) * 7; k.vz += Math.cos(k.h) * 7; this.say('dash', k);
+  }
   act(k) {
-    const inp = k.in;
+    const inp = k.in; if (k.leap) { inp.use = inp.fire = false; return; }
     if (inp.fire) { inp.fire = false; if (k.power >= 1 && !k.active && !k.spin && !k.stop) this.unleash(k); }
     if (!inp.use) return; inp.use = false; const it = k.item; if (!it) { this.lunge(k); return; } if (k.spin || k.stop) return;
     k.item = null; this.say('use', k, { item: it }); const fx = Math.sin(k.h), fz = Math.cos(k.h);
     if (it === 'biscuit') this.kick(k, 1.2); else if (it === 'cone') k.cone = true; else if (it === 'can') k.can = 9; else if (it === 'tape') { k.taped = 1; this.mend(k, 30); }
     else if (it === 'poop') this.loose.push({ id: this.uid++, kind: 'poop', path: 0, x: k.x - fx * 2.4, z: k.z - fz * 2.4, y: floor(k.x - fx * 2.4, k.z - fz * 2.4), age: 0, by: k.i });
-    else if (it === 'ball') this.balls.push({ id: this.uid++, x: k.x + fx * 1.9, z: k.z + fz * 1.9, y: k.y + 1, vy: 3, dir: k.h, v: 30, path: 0, by: k.i, life: 3 });
+    else if (it === 'ball') this.serve(k);
     else if (it === 'vacuum') this.vacs.push({ id: this.uid++, path: 0, by: k.i, life: 9, x: k.x, z: k.z, h: k.h, y: 0 });
   }
+  serve(k, turn = 0, at = -1) { const h = k.h + turn; this.balls.push({ id: this.uid++, x: k.x + Math.sin(h) * 1.9, z: k.z + Math.cos(h) * 1.9, y: k.y + 1, vy: 3, dir: h, v: 31, path: 0, by: k.i, at, life: 3.2 }); }
   unleash(k) {
     k.power = 0; k.active = k.pet.arena.secs; this.say('power', k); const K = this.karts.filter(o => o !== k && !o.out);
     if (k.id === 'ginger') k.zoom = k.active;
     else if (k.id === 'husky') { for (const o of K) { const dx = o.x - k.x, dz = o.z - k.z, d = Math.hypot(dx, dz) || 1; if (d > SHOUT || this.calm(o)) continue; if (o.cone) { o.cone = false; this.say('blocked-hit', o, { by: k.i }); continue; } this.reel(o, k.i, .8); this.shove(o, dx / d, dz / d, 21 - d * .6, (this.rand() - .5) * 16); this.pop(o, 7.5 - d * .28, d < 10 ? 1 : 0, dx / d, dz / d); this.wear(o, 14, k.i); this.say('shoved', o, { by: k.i }); } }
+    else if (k.id === 'golden') { const to = K.map(o => [Math.abs(turnTo(k.h, Math.atan2(o.x - k.x, o.z - k.z))) * 14 + Math.hypot(o.x - k.x, o.z - k.z), o]).sort((a, b) => a[0] - b[0]).filter(a => a[0] < 46); [0, .26, -.26].forEach((a, i) => this.serve(k, a, to.length ? to[i % to.length][1].i : -1)); }
+    else if (k.id === 'shepherd') for (const o of K) { if (Math.hypot(o.x - k.x, o.z - k.z) > DESK || this.calm(o) || o.leap) continue; if (o.cone) { o.cone = false; this.say('blocked-hit', o, { by: k.i }); continue; } o.stop = o.i === this.you ? 1.2 : 2.1; o.boost = o.zoom = o.drift = o.wind = o.dash = 0; o.by = k.i; o.byT = 3; this.say('signed', o, { by: k.i }); }
+    else if (k.id === 'poodle') k.drip = 0; else if (k.id === 'dane') this.leap(k);
     else if (k.id === 'black') this.lines.push({ id: this.uid++, path: 0, x: k.x - Math.sin(k.h) * 1.6, z: k.z - Math.cos(k.h) * 1.6, h: k.h, by: k.i, life: 13, hit: new Set([k.i]), side: [] });
     else if (k.id === 'tuxedo') for (const o of K) { if (this.calm(o)) continue; let had = 0;
       if (o.item) { this.drop(o, o.item); this.say('oops', o, { item: o.item }); o.item = null; had = 1; } if (o.cone) { o.cone = false; this.drop(o, 'cone'); had = 1; } if (o.can > 0) { o.can = 0; this.drop(o, 'can'); had = 1; }
@@ -283,18 +315,28 @@ export class Wreck {
       if (Math.hypot(b.x, b.z) > this.ring - 1.4) { b.back = 9; continue; } if (b.back > 0) { b.back -= dt; continue; }
       for (const k of K) { const dx = k.x - b.x, dz = k.z - b.z, r2 = dx * dx + dz * dz; if (k.id === 'labrador' && k.active > 0 ? r2 < PULL * PULL : r2 < 3.2 && Math.abs(k.y - b.y) < 2.2) { b.back = 6; this.open(k, b); break; } }
     }
+    // the bath is running over, and the fan is on five
+    for (const k of K) {
+      if (!(k.active > 0)) continue;
+      if (k.id === 'poodle' && (k.drip -= dt) <= 0) { k.drip = .2; const s = 2.2 + this.rand() * .8, side = (this.rand() - .5) * 3, x = k.x - k.s * s + k.c * side, z = k.z - k.c * s - k.s * side; if (clear(x, z, .6, this.t, this.cars)) this.loose.push({ id: this.uid++, kind: 'soap', path: 0, x, z, y: floor(x, z), age: 0, by: k.i }); }
+      if (k.id === 'cocker') for (const o of K) {
+        if (o === k || o.leap || this.calm(o)) continue; const dx = o.x - k.x, dz = o.z - k.z, d = Math.hypot(dx, dz) || 1; if (d > GUST || Math.abs(turnTo(k.h, Math.atan2(dx, dz))) > .62) continue;
+        const nx = dx / d, nz = dz / d, n = 88 * (1 - d / (GUST + 6)) * dt; o.vx += nx * n; o.vz += nz * n; o.drift = 0; o.thrown = Math.max(o.thrown, .7); o.by = k.i; o.byT = 4; o.daze = Math.max(o.daze, .22);
+        if (!(o.blown > 0)) { o.blown = .5; this.pop(o, 4.6); o.w += (this.rand() - .5) * 9; this.wear(o, 8, k.i); this.say('blown', o, { by: k.i }); }
+      }
+    }
     for (let i = this.loose.length - 1; i >= 0; i--) {
-      const o = this.loose[i]; o.age += dt; let gone = o.age > (o.kind === 'poop' ? 40 : 18) || Math.hypot(o.x, o.z) > this.ring - .6;
-      if (!gone && o.age > (o.by >= 0 ? .8 : .35)) for (const k of K) {
-        const dx = k.x - o.x, dz = k.z - o.z, r2 = dx * dx + dz * dz, lunch = k.id === 'labrador' && k.active > 0; if (lunch ? r2 > PULL * PULL : r2 > (o.kind === 'poop' ? 1.9 : 2.8) || k.y - o.y > 1) continue;
-        if (lunch) this.eat(k, o); else if (o.kind === 'part') { if (k.hp >= FULL) continue; this.mend(k, 5); this.say('scrap', k, { x: o.x, z: o.z }); } else if (o.kind === 'poop') { if (this.calm(k)) continue; this.strike(k, o.by, 'poop'); } else if (!k.item) { k.item = o.kind; this.say('pick', k, { item: o.kind }); } else continue;
+      const o = this.loose[i]; o.age += dt; let gone = o.age > (o.kind === 'poop' ? 40 : o.kind === 'soap' ? 11 : 18) || Math.hypot(o.x, o.z) > this.ring - .6;
+      if (!gone && o.age > (o.kind === 'soap' ? .15 : o.by >= 0 ? .8 : .35)) for (const k of K) { if (o.kind === 'soap' && k.i === o.by) continue; const mess = o.kind === 'poop' || o.kind === 'soap';
+        const dx = k.x - o.x, dz = k.z - o.z, r2 = dx * dx + dz * dz, lunch = k.id === 'labrador' && k.active > 0; if (lunch ? r2 > PULL * PULL : r2 > (o.kind === 'poop' ? 1.9 : o.kind === 'soap' ? 2.6 : 2.8) || k.y - o.y > 1) continue;
+        if (lunch) this.eat(k, o); else if (o.kind === 'part') { if (k.hp >= FULL) continue; this.mend(k, 5); this.say('scrap', k, { x: o.x, z: o.z }); } else if (mess) { if (this.calm(k)) continue; this.strike(k, o.by, o.kind); } else if (!k.item) { k.item = o.kind; this.say('pick', k, { item: o.kind }); } else continue;
         gone = true; break;
       }
       if (gone) this.loose.splice(i, 1);
     }
     for (let i = this.balls.length - 1; i >= 0; i--) {
-      const b = this.balls[i]; b.life -= dt; let best = 24, want = b.dir, dead = b.life <= 0;
-      for (const k of K) { if (k.i === b.by) continue; const dx = k.x - b.x, dz = k.z - b.z, d = Math.hypot(dx, dz), a = Math.atan2(dx, dz); if (d < best && Math.abs(turnTo(b.dir, a)) < .75) { best = d; want = a; } }
+      const b = this.balls[i]; b.life -= dt; let best = b.at >= 0 ? 40 : 28, want = b.dir, dead = b.life <= 0;
+      for (const k of K) { if (k.i === b.by || (b.at >= 0 && b.at !== k.i && !this.karts[b.at].out && b.life > 1.4)) continue; const dx = k.x - b.x, dz = k.z - b.z, d = Math.hypot(dx, dz), a = Math.atan2(dx, dz); if (d < best && Math.abs(turnTo(b.dir, a)) < (b.at >= 0 ? 1.3 : .8)) { best = d; want = a; } }
       b.dir += clamp(turnTo(b.dir, want), -2.7 * dt, 2.7 * dt); b.x += Math.sin(b.dir) * b.v * dt; b.z += Math.cos(b.dir) * b.v * dt;
       b.vy -= 26 * dt; b.y += b.vy * dt; if (b.y < .42) { b.y = .42; b.vy = 7; this.say('bounce', null, { x: b.x, z: b.z }); }
       const off = (nx, nz) => { const s = Math.sin(b.dir), c = Math.cos(b.dir), v = s * nx + c * nz; if (v < 0) b.dir = Math.atan2(s - 2 * v * nx, c - 2 * v * nz); };
@@ -311,7 +353,7 @@ export class Wreck {
     for (let i = this.lines.length - 1; i >= 0; i--) {
       const l = this.lines[i]; l.life -= dt; if (l.life <= 0) { this.lines.splice(i, 1); continue; } const s = Math.sin(l.h), c = Math.cos(l.h);
       for (const k of K) { if (l.hit.has(k.i)) continue; const dx = k.x - l.x, dz = k.z - l.z, u = dx * s + dz * c, w = dx * c - dz * s, was = l.side[k.i]; l.side[k.i] = u; if (was === undefined || Math.abs(w) > LINE + .4 || (was > 0) === (u > 0)) continue;
-        l.hit.add(k.i); if (this.calm(k)) continue; if (k.cone) { k.cone = false; this.say('blocked-hit', k, { by: l.by }); continue; } k.stop = 1.6; k.boost = 0; k.zoom = 0; k.drift = 0; k.by = l.by; k.byT = 3; this.say('crossed', k, { by: l.by }); }
+        l.hit.add(k.i); if (this.calm(k)) continue; if (k.cone) { k.cone = false; this.say('blocked-hit', k, { by: l.by }); continue; } k.stop = k.i === this.you ? 1.1 : 1.6; k.boost = 0; k.zoom = 0; k.drift = 0; k.by = l.by; k.byT = 3; this.say('crossed', k, { by: l.by }); }
     }
   }
   // chairs, parcels, plants. they do not slow anybody down, they just go everywhere

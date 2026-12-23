@@ -79,8 +79,8 @@ export function makeDamage(mats) {
       const u = ready(r).userData, b = size(r);
       if (!strap.has(u.id)) {
         // two hurried turns around whatever is widest, above the wheels
-        const g = new Geo(), P = u.fresh.attributes.position.array, y = { dachshund: .44, ginger: .86, husky: 1.05, labrador: .92, black: .84, persian: .86, tuxedo: .84 }[u.id] || .94, pts = [], C = '#b07b40', D = '#8d5c2a';
-        for (let t = 0; t < u.tags.length; t++) if (u.tags[t] !== BODY && u.tags[t] !== 4) for (let i = 0; i < 9; i += 3) { const o = t * 9 + i; if (Math.abs(P[o + 1] - y) < .2 && !(u.id === 'dachshund' && P[o + 2] < 0)) pts.push([P[o], P[o + 2]]); }
+        const g = new Geo(), P = u.fresh.attributes.position.array, y = { dachshund: .44, ginger: .86, husky: 1.05, labrador: .92, black: .84, persian: .86, tuxedo: .84, golden: .86, shepherd: .8, rottweiler: 1.02, cocker: .56, poodle: 1.0, dane: 1.0 }[u.id] || .94, pts = [], C = '#b07b40', D = '#8d5c2a';
+        for (let t = 0; t < u.tags.length; t++) if (u.tags[t] !== BODY && u.tags[t] !== 4) for (let i = 0; i < 9; i += 3) { const o = t * 9 + i; if (Math.abs(P[o + 1] - y) < .2 && !(u.id === 'dachshund' && P[o + 2] < 0) && !(u.id === 'cocker' && P[o + 2] < -1.12)) pts.push([P[o], P[o + 2]]); }
         if (!pts.length) for (const x of [-1, 1]) for (const z of [-1, 1]) pts.push([x * (b[3] - .1), z > 0 ? b[5] - .1 : b[2] + .1]);
         pts.sort((p, q) => p[0] - q[0] || p[1] - q[1]); const cross = (o, p, q) => (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]), half = (list) => { const h = []; for (const p of list) { while (h.length > 1 && cross(h[h.length - 2], h[h.length - 1], p) <= 1e-6) h.pop(); h.push(p); } h.pop(); return h; };
         const hull = [...half(pts), ...half([...pts].reverse())], cx = hull.reduce((q, p) => q + p[0], 0) / hull.length, cz = hull.reduce((q, p) => q + p[1], 0) / hull.length, hw = b[3] - b[0], out = (p) => { const l = Math.hypot(p[0] - cx, p[1] - cz) || 1; return [p[0] + (p[0] - cx) / l * .05, p[1] + (p[1] - cz) / l * .05]; };
