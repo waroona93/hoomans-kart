@@ -1,6 +1,6 @@
 // The computer drivers. They look down the road, pick a lane, drift the real bends
 // and use what they are holding. Same rules, same kart as you.
-import { MAIN, PARK, LENGTH, ROAD, PARK_IN, PARK_OUT, PUDDLES, LIM, LAWNS, GATE, JUMP, sample, wrap, height } from './track.js';
+import { MAIN, PARK, LENGTH, ROAD, PARK_IN, PARK_OUT, PUDDLES, LIM, LAWNS, GATE, JUMP, AUTOS, sample, wrap, height } from './track.js';
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const turnTo = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; else if (d < -Math.PI) d += Math.PI * 2; return d; };
 const f = {}, LANES = [-3.9, -2, 0, 2, 3.9];
@@ -35,13 +35,16 @@ function plan(r, k) {
   if (toPark > 0 && toPark < 13 && !m.asked) { m.asked = true; m.park = free || ((k.boost > 1 || k.item === 'biscuit' || k.zoom > 1) && r.rand() < .35 + .5 * m.skill) ? 1 : 0; }
   if (toPark > 40 || toPark < -40) m.asked = false;
   const curve = bend(MAIN, k.s + 6, 22), inside = clamp(curve * 150, -3.4, 3.4); let best = 1e9;
-  const i14 = Math.round((k.s + 14) / MAIN.step) % MAIN.n, lanes = free ? [...LANES, LIM.L[i14] - 2.2, 2.2 - LIM.R[i14]] : LANES, gate = wrap(GATE.s - k.s), then = r.t + gate / Math.max(8, k.v), wood = wrap(JUMP.s - k.s);
+  const i14 = Math.round((k.s + 14) / MAIN.step) % MAIN.n, tail = lead(r, k), lanes = free ? [...LANES, LIM.L[i14] - 2.2, 2.2 - LIM.R[i14]] : tail && k.tow < 1 ? [...LANES, clamp(tail.off, -3.9, 3.9)] : LANES, gate = wrap(GATE.s - k.s), then = r.t + gate / Math.max(8, k.v), wood = wrap(JUMP.s - k.s), at = m.grudge ? r.after(k) : 99, near = at > -9 && at < 15 ? r.karts[r.you] : null;
   for (const o of lanes) {
     let c = Math.abs(o - (free && Math.abs(curve) > .008 ? 9 * Math.sign(curve) : inside)) * .55 + Math.abs(o - k.off) * .16;
     if (gate > 0 && gate < 46) { if (Math.abs(o) < 1.2) c += 2; else if (r.shut(Math.sign(o), then) && k.zoom <= 0) c += 6 + 5 * m.skill; }                // which half will be open by then?
     if (wood > 0 && wood < 40) c += Math.abs(o - JUMP.off) < 1.3 ? -3.6 * m.skill * (k.item ? 1.3 : .8) : 0; else if (wood > -JUMP.sand.along - 3 && wood <= 0 && !k.air && Math.abs(o - JUMP.off) < JUMP.sand.r + .8) c += 5;
     for (const p of PUDDLES) { const d = wrap(p.s - k.s); if (!free && d > 1 && d < look && Math.abs(p.off - o) < p.r + .9) c += 5; }
     const cow = r.cow, dc = wrap(cow.s - k.s); if (dc > -1 && dc < look + 10 && Math.abs(cow.off - o) < 3.1) c += 12;
+    for (const a of AUTOS) { const d = wrap(a.s - k.s); if (d > -1 && d < look && Math.abs(a.off - o) < 2.5) c += 12; }
+    if (tail) c += Math.abs(tail.off - o) < 1.2 ? (k.tow < 1 ? -2.6 * m.skill : 5) : 0;                    // tuck in behind, and when it is time, come out
+    if (m.grudge && near && Math.abs(near.off - o) < 1.3) c -= 2.6;                                       // wherever you are going, so is it
     for (const l of r.loose) if (!l.path) { const d = wrap(l.s - k.s); if (d > 1 && d < look && Math.abs(l.off - o) < 1.7) c += l.kind === 'soap' && l.by === k.i ? 0 : l.kind === 'poop' || l.kind === 'soap' ? (k.id === 'labrador' && k.active > 0 ? -1 : 5 + 5 * m.skill) : k.item ? 0 : -3; }
     for (const b of r.boxes) if (!b.path && b.back <= 0) { const d = wrap(b.s - k.s); if (d > 2 && d < look + 6) c -= Math.max(0, 1 - Math.abs(b.off - o) / 1.6) * (k.item ? 1.2 : 4.6); }
     for (const q of r.karts) if (q !== k && !q.path) { const d = wrap(q.s - k.s); if (d > 0 && d < 9 && q.v < k.v + 1 && Math.abs(q.off - o) < 1.9) c += 2.4; }
@@ -49,6 +52,9 @@ function plan(r, k) {
   }
   m.off += (r.rand() - .5) * (1.3 - m.skill) * 1.2;
 }
+
+// whoever is close enough in front to hide behind
+function lead(r, k) { let o = null, best = 13; for (const q of r.karts) if (q !== k && !q.path && !q.leap && q.v > 12) { const d = wrap(q.s - k.s); if (d > 2.6 && d < best && Math.abs(q.off - k.off) < 4.5) { best = d; o = q; } } return o; }
 
 function uses(r, k, dt) {
   const m = k.mind, inp = k.in; if (r.t < 1 || k.done) return; const gapAhead = near(r, k, 1), gapBehind = near(r, k, -1);
@@ -59,6 +65,8 @@ function uses(r, k, dt) {
       else if (it === 'ball') go = (gapAhead < 26 && gapAhead > 3 && Math.abs(k.k) < .03) || m.hold > 11;
       else if (it === 'poop') go = (gapBehind < 14) || m.hold > 8;
       else if (it === 'cone') go = !k.cone; else go = true;
+      // the one with the grudge has been saving these for you
+      if (m.grudge && m.hold < 14 && (it === 'ball' || it === 'poop')) { const d = r.after(k); go = it === 'ball' ? d > 4 && d < 30 && Math.abs(k.k) < .03 : d < -2 && d > -13; }
     }
     if (go) { inp.use = true; m.hold = 0; m.want = .8 + r.rand() * 2.4; }
   } else m.hold = 0;

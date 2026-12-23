@@ -14,6 +14,9 @@ export const TOP = 17.6, R = 1.1, FULL = 100, STAGES = [75, 50, 25];      // hea
 export const LONG = 4.7, LINE = 5.6, SHOUT = 19, PULL = 24, DESK = 17, GUST = 14;      // DESK: how far a register reaches. GUST: how far a fan does
 const TURN = 2.35, GRAV = 24, GRIP = 34, SOFT = 3.4, HURT = .08, EASE = .36;           // SOFT: slower than this and it is only a nudge
 export const REST = 1.6, REACH = 17; const DASH = .6, WIND = .42, BACK = 8.5;                                  // a lunge: how long it lasts, how long a rival rears up before it, how long until the next one
+// hits in a row. the third counts double, the fourth three times, the fifth and on four. what that adds up to is only yours once
+// secs go by without a new one. get properly hit before that and it is gone
+export const CHAIN = { from: 3, most: 4, secs: 3.8, hit: 1.6, hurt: 7 };
 const YOURS = 1.35, PER = 420, WHOLE = 15000;                             // your hits count for a little more. rupees for a point of damage, and for finishing it
 const BODY = { indie: [1.1, 1.1], labrador: [1.2, 1.2], husky: [1.15, .97], dachshund: [.66, 1.95], ginger: [1, 1], black: [1.25, 1.22], persian: [1.14, 1.05], tuxedo: [1.02, 1.28], golden: [1.1, 1.22], shepherd: [1.05, 1.02], rottweiler: [1.08, 1.34], cocker: [1.05, 1.2], poodle: [1.12, 1.42], dane: [1.0, 1.24] };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, hit = {}, q0 = {}, q1 = {};
@@ -22,10 +25,10 @@ const BAG = { biscuit: 22, ball: 25, poop: 11, cone: 13, can: 17, tape: 12 }, WO
 const k0 = (k, nx, nz) => k.v < 7 && !k.out && Math.sin(k.h) * nx + Math.cos(k.h) * nz > .35;                 // leaning on something in that direction
 
 export class Wreck {
-  constructor({ grid, you = -1, seed = 1, level = .7, countdown = 3.2 }) {
+  constructor({ grid, you = -1, seed = 1, level = .7, grudge = '', countdown = 3.2 }) {
     let a = seed >>> 0; this.rand = () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
     Object.assign(this, { kind: 'wreck', you, level, t: -countdown, events: [], over: false, left: grid.length, balls: [], loose: [], vacs: [], lines: [], uid: 1, ring: RING.big, cow: { x: 0, z: 0, h: .7, moo: 0 } });
-    this.nextGo = 0; this.karts = grid.map((id, i) => this.newKart(id, i, grid.length));
+    this.nextGo = 0; this.karts = grid.map((id, i) => this.newKart(id, i, grid.length)); for (const k of this.karts) k.mind.grudge = k.i !== you && k.id === grudge;
     this.boxes = SPOTS.map(([x, z]) => ({ x, z, y: floor(x, z), back: 0, path: 0 }));
     this.cars = CARS.map(({ x, z, h }) => { const c = { x, z, y: 0, H: h, s: Math.sin(h), c: Math.cos(h), vx: 0, vz: 0, w: 0, bw: CAR.w, bl: CAR.l, loud: 0, rock: 0, dents: 0 }; weigh(c, CAR.m); return c; });
     this.stuff = LITTER.map(([kind, x, z, h], i) => ({ i, kind, x, z, y: 0, h, vx: 0, vz: 0, vy: 0, r: STUFF[kind].r, tip: 0, tw: 0, dir: h, w: 0, busy: 0, down: false, by: -1 }));
@@ -34,7 +37,7 @@ export class Wreck {
     const a = (i + .5) / n * Math.PI * 2, x = Math.sin(a) * 24, z = Math.cos(a) * 24, h = a + Math.PI, [bw, bl] = BODY[id];
     const k = { i, id, pet: PETS[id], heavy: 1 + (PETS[id].weight - 1) * .5, bw, bl, x, z, y: 0, vx: 0, vz: 0, vy: 0, air: false, h, H: h, w: 0, d: h, v: 0, slip: 0, steer: 0, path: 0, ground: 0, gy: 0, s: Math.sin(h), c: Math.cos(h),
       lx: 0, lz: 0, lvx: 0, lvz: 0, ox: 0, oz: 0, flip: 0, flipT: 1, turns: 0, fx: 0, fz: 1,                                // how it leans, and a somersault if it is in one
-      hp: FULL, stage: 0, taped: 0, wrecks: 0, dealt: 0, bill: 0, tally: {}, out: 0, place: 0, by: -1, byT: 0, thrown: 0, daze: 0, mercy: 0, swing: 0, recent: [], rub: [], beyond: 0,
+      hp: FULL, stage: 0, taped: 0, wrecks: 0, dealt: 0, bill: 0, tally: {}, chain: 0, chainT: 0, pot: 0, run: 0, last: -1, lastT: -9, out: 0, place: 0, by: -1, byT: 0, thrown: 0, daze: 0, mercy: 0, swing: 0, recent: [], rub: [], beyond: 0,
       drift: 0, held: 0, tight: 0, boost: 0, zoom: 0, item: null, cone: false, can: 0, power: 0, active: 0, spin: 0, stop: 0, safe: 0, bump: 0, dash: 0, rest: 0, wind: 0, yours: 0, done: 0, help: i === this.you ? 1 : 0, lock: -1, leap: null, drip: 0, blown: 0, jam: 0, free: 0, px: 0, pz: 0,
       in: { steer: 0, drift: false, tight: 0, back: 0, use: false, fire: false }, mind: { t: this.rand() * .4, kind: '', to: -1, off: 0, hold: 0, want: .6 + this.rand() * 1.4, stuck: 0, flee: 0, skill: .5 + this.rand() * .5, wob: this.rand() * 6 } };
     weigh(k, k.heavy); k.im0 = k.im; k.ii0 = k.ii; return k;
@@ -56,7 +59,7 @@ export class Wreck {
     for (const k of this.karts) { const f = k.out || this.calm(k) ? 1 / 30 : 1; k.im = k.im0 * f; k.ii = k.ii0 * f; }
     this.crash(dt); this.parked(dt); for (const k of this.karts) if (!k.out || k.out < 6) this.fence(k, dt);
     this.things(dt); this.litter(dt); if (this.over) return; this.line(dt);
-    if (this.left <= 1) { this.over = true; const w = this.karts.find(k => !k.out); if (w) { w.place = 1; w.done = this.t; w.active = w.zoom = w.swing = w.boost = w.dash = 0; this.say('last', w); } }
+    if (this.left <= 1) { this.over = true; const w = this.karts.find(k => !k.out); if (w) { w.place = 1; w.done = this.t; w.active = w.zoom = w.swing = w.boost = w.dash = 0; this.bank(w); this.say('last', w); } }
   }
 
   /* ---------- driving ---------- */
@@ -64,6 +67,7 @@ export class Wreck {
     const p = k.pet, inp = k.in;
     if (k.i !== this.you && k.dash > 0 && k.dash <= dt && k.aim >= 0 && !k.struck && !this.karts[k.aim].out && Math.hypot(this.karts[k.aim].x - k.x, this.karts[k.aim].z - k.z) < 7) this.say('missed', k, { at: k.aim });
     for (const t of ['boost', 'zoom', 'spin', 'stop', 'safe', 'bump', 'daze', 'mercy', 'thrown', 'byT', 'can', 'dash', 'rest', 'yours', 'blown']) if (k[t] > 0) k[t] = Math.max(0, k[t] - dt);
+    if (k.chainT > 0 && (k.chainT -= dt) <= 0) this.bank(k);
     for (let i = 0; i < 8; i++) { if (k.recent[i] > 0) k.recent[i] -= dt; if (k.rub[i] > 0) k.rub[i] -= dt; }
     if (k.active > 0) { k.active = Math.max(0, k.active - dt); if (!k.active) { k.swing = 0; this.say('fade', k); } }
     this.charge(k, dt * .013); if (k.wind > 0) { if (k.spin || k.stop || k.air || k.daze > .3) k.wind = 0; else if ((k.wind -= dt) <= 0) { k.wind = 0; this.go(k); } }
@@ -185,14 +189,22 @@ export class Wreck {
     if (k.out || this.over || n <= 0) return false; const o = by >= 0 && by !== k.i ? this.karts[by] : null;
     if (k.i === this.you) n *= this.level * (.6 + .4 * clamp(this.t / 35, 0, 1)); else if (by >= 0 && by === this.you) { n *= YOURS; if (n > 3) k.yours = 4; }
     n = Math.min(n * EASE * (k.pet.arena.soft || 1), k.hp); k.hp -= n;
-    if (o) { k.by = by; k.byT = 6; o.dealt += n; o.bill += n * PER; this.charge(o, n * .0075); } if (!quiet) this.charge(k, n * .005);
+    if (o) { k.by = by; k.byT = 6; o.dealt += n; o.bill += n * PER; this.charge(o, n * .0075); if (!quiet && n >= CHAIN.hit) this.link(o, k, n); if (n >= CHAIN.hurt && !quiet) this.spill(k, by); } if (!quiet) this.charge(k, n * .005);
     this.look(k); if (k.hp <= .01) this.finish(k); return n;
   }
+  // one more in a row
+  link(o, k, n) {
+    const more = !(o.last === k.i && this.t - o.lastT < .7); o.last = k.i; o.lastT = this.t; if (o.out) return;                         // the same knock, still landing
+    if (more) { o.chain = o.chainT > 0 ? o.chain + 1 : 1; o.run = Math.max(o.run, o.chain); } o.chainT = CHAIN.secs; const m = this.times(o); o.pot += n * PER * (m - 1); if (more) this.say('link', o, { n: o.chain, m, o: k.i });
+  }
+  times(k) { return k.chainT > 0 ? clamp(k.chain - CHAIN.from + 2, 1, CHAIN.most) : 1; }
+  bank(k) { if (k.pot > 0) { k.bill += k.pot; this.say('bank', k, { n: k.pot, run: k.chain }); } k.chain = k.chainT = k.pot = 0; }
+  spill(k, by) { if (k.pot > 0) this.say('spill', k, { n: k.pot, by }); k.chain = k.chainT = k.pot = 0; }
   mend(k, n) { if (k.out) return; k.hp = Math.min(FULL, k.hp + n); this.look(k); this.say('mend', k, { n }); }
   look(k) { let s = 0; while (s < 3 && k.hp < STAGES[s]) s++; if (s > k.stage) { for (let q = k.stage + 1; q <= s; q++) this.drop(k, 'part', { pet: k.id, piece: q }); this.say('stage', k, { n: s }); } k.stage = s; }
   finish(k) {
     k.hp = 0; k.out = DT; k.place = this.left--; k.stage = 4; k.wreckedAt = this.t; const by = k.yours > 0 && !this.karts[this.you].out ? this.you : k.byT > 0 ? k.by : -1;      // softened up by you a moment ago: yours, whoever touched it last
-    if (by >= 0) { const o = this.karts[by]; o.wrecks++; o.bill += WHOLE; }
+    if (by >= 0) { const o = this.karts[by]; o.wrecks++; o.bill += WHOLE; o.pot += WHOLE * (this.times(o) - 1); } this.spill(k, by);
     if (k.item && k.item !== 'tape') this.drop(k, k.item); Object.assign(k, { item: null, cone: false, can: 0, active: 0, zoom: 0, boost: 0, drift: 0, stop: 0, spin: 0, daze: 0 });
     for (let q = 0; q < 2; q++) this.drop(k, 'part', { pet: k.id, piece: 1 + q }); this.pop(k, 7, 1, k.vx / (k.v || 1), k.vz / (k.v || 1));
     this.say('wreck', k, { by, x: k.x, z: k.z });

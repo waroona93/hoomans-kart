@@ -1,6 +1,6 @@
 // The race itself. Fixed steps, no graphics, no clock of its own: call step() sixty
 // times a second, or as fast as you like. Same seed, same inputs, same race.
-import { MAIN, PARK, LENGTH, ROAD, KERB, PARK_IN, PARK_OUT, PARK_HALF, BREAKERS, SHEETS, ROWS, COWS, GATE, JUMP, GRIP, sample, project, wrap, height, limits, ground, lapProgress, pole, ply } from './track.js';
+import { MAIN, PARK, LENGTH, ROAD, KERB, PARK_IN, PARK_OUT, PARK_HALF, BREAKERS, SHEETS, ROWS, COWS, AUTOS, AUTO, GATE, JUMP, GRIP, sample, project, wrap, height, limits, ground, lapProgress, pole, ply } from './track.js';
 import { PETS, on } from './pets.js';
 import { think } from './driver.js';
 
@@ -8,6 +8,8 @@ export const DT = 1 / 60, TOP = 20.9, LAPS = 3, EDGE = ROAD + KERB, SIZE = 1.1;
 const TURN = 1.52, GRAV = 24;
 export const HIT = 1.0;
 export const DRIFT = [.5, 1.1, 1.85], BURST = [.5, .95, 1.5];           // seconds held -> seconds of boost
+// TOW: how close behind somebody you have to be, how long until the air has you, what it is worth, and the throw at the end. CLOSE: a near miss, in metres
+export const TOW = { near: 2.2, far: 13, wide: 1.55, fill: 1.3, top: .05, sling: .85 }, CLOSE = .95;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const turnTo = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; else if (d < -Math.PI) d += Math.PI * 2; return d; };
 const f0 = {}, f1 = {};
@@ -21,12 +23,13 @@ const BAG = [
 const SLOTS = [55, 37, 20, 6, -8, -19, -31], CATCH = .035;             // metres ahead of you each rival is content with
 
 export class Race {
-  // grid: pet ids from the front row back. you: index in the grid, or -1. rivals: how good the computer drivers are
-  constructor({ grid, you = -1, seed = 1, laps = LAPS, level = .936, countdown = 3.2 }) {
+  // grid: pet ids from the front row back. you: index in the grid, or -1. level: how fast the others are with you in it,
+  // wits: how much they have learned (0 to 1), grudge: the pet that is only here for you
+  constructor({ grid, you = -1, seed = 1, laps = LAPS, level = .936, wits = 0, grudge = '', countdown = 3.2 }) {
     let a = seed >>> 0; this.rand = () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
     Object.assign(this, { you, laps, level, t: -countdown, events: [], over: false, balls: [], loose: [], vacs: [], lines: [], uid: 1, gate: { up: [0, 0], by: -1 } });
     this.karts = grid.map((id, i) => this.newKart(id, i));
-    { const o = this.karts.filter(k => k.i !== you); for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(this.rand() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; } o.forEach((k, i) => { k.slot = Math.min(6, i); }); }
+    { const o = this.karts.filter(k => k.i !== you); for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(this.rand() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; } o.forEach((k, i) => { k.slot = Math.min(6, i); k.mind.skill = Math.min(1, k.mind.skill + wits * .3); k.mind.grudge = k.id === grudge; }); }
     this.boxes = [];
     for (const s of ROWS) for (const o of [-3.7, -1.25, 1.25, 3.7]) this.addBox(0, s, o);
     for (const o of [-3, 0]) this.addBox(1, 50, o);                          // waiting in the park
@@ -41,7 +44,7 @@ export class Race {
     const s = LENGTH - 5.5 - i * 3.5, off = i % 2 ? -2.3 : 2.3; sample(MAIN, s, f0);
     const h = Math.atan2(f0.tx, f0.tz), p = PETS[id];
     return { i, id, pet: p, x: f0.x + f0.tz * off, z: f0.z - f0.tx * off, y: 0, vy: 0, air: false, h, d: h, v: 0, steer: 0, path: 0, s, off, k: 0, gy: 0, prog: s - LENGTH, lap: 0, place: i + 1, ground: 0,
-      drift: 0, held: 0, tight: 0, boost: 0, zoom: 0, item: null, cone: false, power: 0, active: 0, spin: 0, stop: 0, safe: 0, swerve: 0, done: 0, aid: 1, help: i === this.you ? 1 : 0, bump: 0, hitBy: null,
+      drift: 0, held: 0, tight: 0, boost: 0, zoom: 0, item: null, cone: false, power: 0, active: 0, spin: 0, stop: 0, safe: 0, swerve: 0, done: 0, aid: 1, tow: 0, tail: -1, graze: new Float32Array(AUTOS.length + 1).fill(9), help: i === this.you ? 1 : 0, bump: 0, hitBy: null,
       in: { steer: 0, drift: false, tight: 0, use: false, fire: false }, mind: { skill: .5 + this.rand() * .5, off: 0, t: 0, hold: 0, want: 1 + this.rand() * 2, wob: this.rand() * 6, park: 0, seen: [] } };
   }
   say(type, k, more) { this.events.push({ type, k: k ? k.i : -1, ...more }); }
@@ -62,7 +65,7 @@ export class Race {
       if (go) { this.act(k); this.drive(k, dt); }
     }
     if (!go) return;
-    this.crowd(); this.things(dt); this.rank();
+    this.crowd(); this.close(); this.slip(dt); this.things(dt); this.rank();
     if (!this.over && this.karts.every(k => k.done)) this.over = true;
   }
 
@@ -90,7 +93,7 @@ export class Race {
     // top speed
     let hold = GRIP[k.ground]; if (knows) hold = 1.03; else if (k.boost > 0 || wild) hold = Math.max(hold, k.ground ? .95 : 1);
     if (k.air) hold = 1;
-    let top = TOP * p.speed * hold * k.aid;
+    let top = TOP * p.speed * hold * k.aid * (1 + TOW.top * k.tow);
     if (wild) top *= 1.5; else if (k.boost > 0) top *= 1.31;
     if (k.swerve > 0) top *= .84; if (on(k, 'rottweiler')) top *= 1.07; else if (on(k, 'cocker')) top *= 1.03;
     top *= 1 - (k.drift ? .035 : .075 * k.steer * k.steer);
@@ -169,7 +172,7 @@ export class Race {
   // half the road has a pole across it
   shut(side, t = this.t) { return this.gate.up[side > 0 ? 0 : 1] < t && pole(t, side) < .45; }
   barrier(k) {
-    if (Math.abs(k.off) < .25 || k.y > 1.7 || this.calm(k)) return; const side = Math.sign(k.off); if (!this.shut(side)) return; const strong = k.boost > 0 || k.zoom > 0 || k.cone || on(k, 'rottweiler') || on(k, 'dachshund');
+    if (k.y > 1.7 || this.calm(k)) return; if (Math.abs(k.off) < .25) { this.squeeze(k, 'pole'); return; } const side = Math.sign(k.off); if (!this.shut(side)) { if (this.shut(side, this.t + .34)) this.squeeze(k, 'pole'); return; } const strong = k.boost > 0 || k.zoom > 0 || k.cone || on(k, 'rottweiler') || on(k, 'dachshund');
     this.gate.up[side > 0 ? 0 : 1] = this.t + 2.6; k.v *= strong ? .9 : .5; if (!strong) { k.drift = k.held = 0; k.bump = .5; } this.say('pole', k, { side, strong });
   }
   count(k, was) {
@@ -217,11 +220,36 @@ export class Race {
       if (k === d || k.path || this.calm(k) || k.done) continue; const gap = d.prog - k.prog; if (((gap % LENGTH) + LENGTH) % LENGTH > 3.2) continue;
       const g = ((gap % LENGTH) + LENGTH) % LENGTH, back = Math.min(.5, 3.2 - g); sample(MAIN, k.s, f0); k.x -= f0.tx * back; k.z -= f0.tz * back; if (k.v > d.v * .96) { k.v = d.v * .96; if (!k.bump) { k.bump = .5; this.say('blocked', k, { o: d.i }); } }
     }
-    // the cow
-    const c = this.cow; for (const k of K) {
-      const dx = k.x - c.x, dz = k.z - c.z, d = Math.hypot(dx, dz), r = SIZE + 1.55; if (d > r || k.path) continue;
-      const nx = dx / (d || 1), nz = dz / (d || 1); k.x = c.x + nx * r; k.z = c.z + nz * r;
-      const into = -(Math.sin(k.d) * nx + Math.cos(k.d) * nz); if (into > 0) { if (!k.bump) { this.say('cow', k); k.bump = .6; k.v *= 1 - .62 * into; } const side = Math.sign(nx * Math.cos(k.d) - nz * Math.sin(k.d)) || 1; k.d += side * into * .5; k.h += side * into * .3; }
+  }
+  // the cow, and the autos. they were here first. go past one with nothing to spare and it is worth something
+  close() {
+    const n = AUTOS.length, R = SIZE - .05;
+    for (const k of this.karts) {
+      if (k.path || k.leap) { k.graze.fill(9); continue; }
+      for (let j = 0; j <= n; j++) {
+        const cow = j === n, o = cow ? this.cow : AUTOS[j], ds = wrap(o.s - k.s), g = k.graze; if (ds > 9 || ds < -9) { g[j] = 9; continue; }
+        const dx = k.x - o.x, dz = k.z - o.z; let gap, nx, nz;
+        if (cow) { const d = Math.hypot(dx, dz) || 1; nx = dx / d; nz = dz / d; gap = d - SIZE - 1.55; }
+        else { const a = dx * o.sin + dz * o.cos, b = dx * o.cos - dz * o.sin, ea = a - clamp(a, -AUTO.l, AUTO.l), eb = b - clamp(b, -AUTO.w, AUTO.w), d = Math.hypot(ea, eb); if (d > 1e-4) { nx = (ea * o.sin + eb * o.cos) / d; nz = (ea * o.cos - eb * o.sin) / d; } else { const q = -Math.sign(o.off); nx = o.cos * q; nz = -o.sin * q; } gap = d - R; }
+        if (gap < 0 && k.y < (cow ? 9 : 2.6)) {
+          g[j] = -1; k.x -= nx * gap; k.z -= nz * gap; const s = Math.sin(k.d), c = Math.cos(k.d), into = -(s * nx + c * nz); if (into <= 0) continue;
+          if (!k.bump) { this.say(cow ? 'cow' : 'auto', k, { hard: k.v * into, n: j }); k.bump = .6; k.v *= 1 - .62 * into; }
+          if (cow) { const side = Math.sign(nx * c - nz * s) || 1; k.d += side * into * .5; k.h += side * into * .3; continue; }
+          // round an auto there is only one way out: on down the road, and off the pavement
+          const q = -Math.sign(o.off) * 1.2, w = nz * (o.sin + o.cos * q) - nx * (o.cos - o.sin * q) < 0 ? -1 : 1, turn = clamp(turnTo(k.d, Math.atan2(nz * w + nx * .25, nz * .25 - nx * w)), -.5 * into, .5 * into); k.d += turn; k.h += turn * .6;
+        } else if (g[j] > 0 && g[j] !== 8) { g[j] = Math.min(g[j], Math.max(.01, gap)); if (ds < -2.4) { if (g[j] < CLOSE) this.squeeze(k, cow ? 'cow' : 'auto', g[j]); g[j] = 8; } }          // 8: been and gone
+      }
+    }
+  }
+  squeeze(k, what, gap = 0) { if (k.v < 14 || k.done || k.spin || k.stop || k.air && k.y - k.gy > 1.4) return; this.kick(k, .5); this.charge(k, .05); this.say('squeeze', k, { what, gap }); }
+  // right behind somebody, the air is doing half the work. stay there, then pull out, and it throws you past
+  slip(dt) {
+    for (const k of this.karts) {
+      const able = k.v > 13 && !k.done && !k.spin && !k.stop && !k.leap; let o = null, gap = TOW.far;
+      if (able) for (const q of this.karts) { if (q === k || q.path !== k.path || q.leap || q.v < 9 || Math.abs(q.off - k.off) > TOW.wide) continue; const d = k.path ? q.s - k.s : wrap(q.s - k.s); if (d > TOW.near && d < gap) { gap = d; o = q; } }
+      if (o) { const was = k.tow; k.tail = o.i; k.tow = Math.min(1, k.tow + dt / TOW.fill * (1.3 - .7 * gap / TOW.far)); if (was < 1 && k.tow >= 1) this.say('tow', k, { o: o.i }); }
+      else if (able && k.tow >= 1) { k.tow = 0; this.kick(k, TOW.sling); this.say('sling', k, { o: k.tail }); }
+      else k.tow = able ? Math.max(0, k.tow - dt * 1.5) : 0;
     }
   }
   calm(k) { return k.id === 'persian' && k.active > 0; }
@@ -237,10 +265,11 @@ export class Race {
       if (it === 'biscuit') this.kick(k, 1.15);
       else if (it === 'cone') k.cone = true;
       else if (it === 'poop') this.leave(k, 'poop', -2.4);
-      else if (it === 'ball') this.serve(k);
+      else if (it === 'ball') this.serve(k, 0, k.mind.grudge && this.after(k) > 0 ? this.you : -1);
       else if (it === 'vacuum') this.vacs.push({ id: this.uid++, path: 0, s: lapProgress(k.path, k.s), off: k.path ? 0 : k.off, by: k.i, life: 16, x: k.x, z: k.z, h: k.h, y: 0 });
     }
   }
+  after(k) { const y = this.karts[this.you]; return !y || y.done || y.path !== k.path ? -999 : y.prog - k.prog; }                      // how far in front of it you are
   serve(k, turn = 0, at = -1) { const h = k.d + turn; this.balls.push({ id: this.uid++, x: k.x + Math.sin(h) * 2, z: k.z + Math.cos(h) * 2, y: k.y + 1, vy: 3.5, dir: h, v: Math.max(k.v, 12) + 17, path: k.path, s: k.s, off: k.off, by: k.i, at, life: 4.2 }); }
   ahead(k, reach) { return this.karts.filter(o => o !== k && !o.done && o.prog > k.prog && o.prog - k.prog < reach).sort((a, b) => a.prog - b.prog); }
   leave(k, kind, along, side = 0) {
@@ -342,6 +371,7 @@ export class Race {
       if (!you) { k.aid = own * (1 - clamp((k.prog - mid) / 100, -1, 1) * .035); continue; }
       // with a person in the race, each rival has a lead it will not stretch, and only so much catching up in it
       const gap = k.prog - you.prog, slot = SLOTS[k.slot];
+      if (k.mind.grudge) { k.aid = this.level * own * (gap > 5 ? 1 - clamp((gap - 5) / 22, 0, 1) * .21 : gap < -5 ? 1 + clamp((-gap - 5) / 40, 0, 1) * .075 : 1); continue; }        // never far from you, for its own reasons
       k.aid = this.level * own * (gap > slot ? 1 - clamp((gap - slot) / 26, 0, 1) * .21 : gap < -8 ? 1 + clamp((-gap - 8) / 60, 0, 1) * CATCH : 1);
     }
   }

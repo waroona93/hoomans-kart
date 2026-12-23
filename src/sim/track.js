@@ -77,6 +77,8 @@ export const PUDDLES = [{ s: near(-41, 128), off: -2.7, r: 2.4 }, { s: near(129.
 export const POND = { s: 33, off: 3.4, r: 4.6 };                                  // in the park
 export const ROWS = [near(0, 46), near(-27, 103), near(0, 146), near(62, 113), near(86, 50), near(118, -13), near(104, -63), near(-44, -53)];
 export const COWS = [[near(0, 56), 2.6], [near(-33, 108), -2.4], [near(16, 141), 2.3], [near(76, 97), 2.2], [near(112, -9), -2.2], [near(121, -53), 2.6], [near(-60, -87), -2.2], [near(0, -22), 2.4]];
+// autos, parked for two minutes. five are half on the road, as usual. the other three found an actual space: how far round, how far off, how crooked
+export const AUTO = { w: 1.03, l: 1.78 }, AUTOS = [[98, 5.55, .09], [121, -6.95, .12], [126.5, -6.95, .06], [188, -5.55, -.08], [218, -6.95, -.1], [249, -5.55, .07], [535, 5.55, -.1], [610, 5.55, .08]].map(([s, off, turn]) => { const f = sample(MAIN, s), h = Math.atan2(f.tx, f.tz) + turn; return { s, off, x: f.x + f.tz * off, z: f.z - f.tx * off, h, sin: Math.sin(h), cos: Math.cos(h) }; });
 // the way out has a sign over it. The way in has a barrier, and a guard, who is asleep
 export const EXIT = near(0, 66);
 export const GATE = { s: near(34, 131), every: 5.6, y: 1.05, in: .3, out: ROAD + .5 };

@@ -216,20 +216,22 @@ export async function createWreckView(c, breathe = async () => {}) {
     now0 = now;
     const t = race.t; shadows.begin(); rings.begin(); long.visible = rope.visible = false;
     race.karts.forEach((k, i) => rec[i].out ? sit(k, rec[i], alpha, dt, now) : drive(k, rec[i], alpha, dt, now, t));
-    look(real, now, t); rec[you.i].u.head.getWorldPosition(V); guard(camera.position, V, .78); things(alpha, dt, now, t); shadows.end(); rings.end(); puffs.tick(dt); shards.tick(dt, floor, wall); stars.tick(real);
-    const y = rec[you.i], ux = y.cx - camera.position.x, uz = y.cz - camera.position.z, ud = Math.hypot(ux, uz) || 1; bars.begin(camera);
+    look(real, now, t); rec[you.i].u.head.getWorldPosition(V); const hx = V.x, hz = V.z; guard(camera.position, V, .78); things(alpha, dt, now, t); shadows.end(); rings.end(); puffs.tick(dt); shards.tick(dt, floor, wall); stars.tick(real);
+    const y = rec[you.i], ux = hx - camera.position.x, uz = hz - camera.position.z, ud = Math.hypot(ux, uz) || 1; bars.begin(camera);      // from the eye to the face, not to the wheels
     rec.forEach((r, i) => {
       const k = race.karts[i], want = r.out ? 0 : k.spin > 0 || k.daze > 0 ? Math.sin(now * 13 + i) * .26 : k.stop > 0 ? .3 : -k.drift * .17 - k.steer * .05 + (k.zoom > 0 ? Math.sin(now * 32 + 1) * .14 : 0) + (r.hit > 0 ? Math.sin(now * 30) * .16 * r.hit : 0); r.lean += (want - r.lean) * Math.min(1, dt * 10); stareAt(r.m, camera, { lean: r.lean, off: i % 2 ? .2 : -.2 });
       const dx = r.cx - camera.position.x, dz = r.cz - camera.position.z, deep = Math.max(.1, (dx * ux + dz * uz) / ud), side = Math.abs(dx * uz - dz * ux) / ud * ud / deep, behind = ud - deep, show = i === you.i ? 1 : deep < 3 ? 0 : Math.max(clamp((1.35 - behind) / .7, 0, 1), clamp((side - 1.2 - 1.1 * ud / deep) / .6, 0, 1), r.out ? 0 : .16); r.u.fade.value += (show - r.u.fade.value) * Math.min(1, real * 14); if (r.u.fade.value > .995) r.u.fade.value = 1; r.m.visible = r.u.fade.value > .02;
       if (i !== you.i && !r.out && r.hp < 99.5 && !hides(r.cx, r.cy + r.top + .45, r.cz, .7) && r.u.fade.value > .7 && Math.hypot(r.cx - y.cx, r.cz - y.cz) < 46) bars.add(r.cx, r.cy + r.top + .45, r.cz, 1.9, .2, clamp(r.hp / 100, 0, 1), r.hit > .55 ? '#ffffff' : k.hp > 50 ? T.white : k.hp > 25 ? '#fbc65a' : '#e5533d', camera);
     }); bars.end();
-    { const o = race.you >= 0 && !you.out && t >= 0 && !race.over && you.lock >= 0 ? rec[you.lock] : null; aim.tick({ x: y.cx, z: y.cz }, o && { x: o.cx, z: o.cz, top: o.cy + o.top }, you.lock, !(you.rest > 0) && !you.item && !(you.dash > 0), real, now, floor, camera); }
+    { const o = race.you >= 0 && !you.out && t >= 0 && !race.over && you.lock >= 0 ? rec[you.lock] : null; aim.tick({ x: y.cx, z: y.cz }, o && { x: o.cx, z: o.cz, top: o.cy + o.top }, you.lock, !(you.rest > 0) && !you.item && !(you.dash > 0), real, now, floor, camera, o && race.karts[you.lock].mind?.grudge); }
     { const w = race.cow, dx = w.x - camera.position.x, dz = w.z - camera.position.z, deep = (dx * ux + dz * uz) / ud, side = Math.abs(dx * uz - dz * ux) / ud, cs = Math.sin(w.h) * uz / ud - Math.cos(w.h) * ux / ud, wide = Math.abs(cs) * 2.7 + 1.0, show = deep > ud + .6 + Math.sqrt(Math.max(0, 1 - cs * cs)) * 2 || side > wide + 1.3 * Math.max(.2, deep) / ud ? 1 : .12; park.cowFade.value += (show - park.cowFade.value) * Math.min(1, real * 14); }
     stage.rideWith(camera, y.cx, y.cy, y.cz); return chalk.render(scene, camera);
   }
   // where on the screen somebody is: x, y from 0 to 1, and whether you can see them
   const spot = (i, up = 1.4) => { const r = rec[i]; V.set(r.cx, r.cy + up, r.cz).applyMatrix4(camera.matrixWorldInverse); const front = V.z < 0; V.applyMatrix4(camera.projectionMatrix); return { x: V.x * .5 + .5, y: -V.y * .5 + .5, front }; };
-  const face = (i) => spot(i, rec[i].top - .8);
+  // where a face is on the screen, and how much of it, so that nothing gets put on top of it. wide is in screen heights
+  const face = (i) => { const r = rec[i], q = r.u.head.userData, a = spot(i, r.top), b = spot(i, r.top - q.halfHeight * 2); return { x: a.x, y: (a.y + b.y) / 2, top: a.y, low: b.y, wide: (b.y - a.y) * q.halfWidth / (q.halfHeight * 2) }; };
   const place = (x, y, z) => { V.set(x, y, z).project(camera); return { x: V.x * .5 + .5, y: -V.y * .5 + .5, front: V.z < 1 }; };
-  return { start, stop, before, event, frame, feel, spot, face, place, get rec() { return rec; }, park };
+  const over = (i) => { const r = rec[i]; if (!r || r.out || !r.m.visible || r.u.fade.value < .85) return null; const p = spot(i, r.top + (r.hp < 99.5 ? .64 : .06)), y = rec[you.i]; return p.front && p.x > .02 && p.x < .98 && p.y > .1 && p.y < 1 ? { ...p, d: Math.hypot(r.cx - y.cx, r.cz - y.cz) } : null; };
+  return { start, stop, before, event, frame, feel, spot, face, place, over, get rec() { return rec; }, park };
 }

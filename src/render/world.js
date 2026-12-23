@@ -1,7 +1,7 @@
 // The society: where everything stands along the lap.
 import * as THREE from '../../vendor/three/three.module.js';
 import { Geo, rng } from './geo.js';
-import { MAIN, PARK, LENGTH, ROAD, KERB, WALK, LIM, TUNNEL, BREAKERS, SHEETS, PUDDLES, PARK_HALF, EXIT, GATE, JUMP, project, wrap, pole } from '../sim/track.js';
+import { MAIN, PARK, LENGTH, ROAD, KERB, WALK, LIM, TUNNEL, BREAKERS, SHEETS, PUDDLES, PARK_HALF, EXIT, GATE, JUMP, AUTOS, project, wrap, pole } from '../sim/track.js';
 import { buildRoad, buildGround, buildWater, buildBasement, at, frame, SECTORS } from './track.js';
 import { withFade } from './heads.js';
 import { tower, tree, ashoka, palm, pot, hedge, car, lamp, banner, startLine, speedBreaker, hooman, cow, sign, slide, swings, bench, post, tanker, scooter } from './scenery.js';
@@ -63,7 +63,6 @@ export async function buildWorld(scene, mats, logo) {
   gateway(sec(EXIT), EXIT); gateway(sec(GATE.s), GATE.s, T.pink); armPosts(sec(GATE.s), GATE.s);
   for (const [a, b, k] of WALLS) for (let s = a; s < b - 1; s += 11) wall(sec(s), s, Math.min(b, s + 11), k, EDGE + WALK + .9);
   for (let i = 0, s = MARKET[0] + 3; s < MARKET[1] - 4; i++, s += i === 4 ? 9.5 : 5.6) { const f = frame(s), [x, z] = spot(s, -(EDGE + WALK + 1.6)); shop(sec(s), x, z, Math.atan2(f.l.x, f.l.z), i); names.push([i, s]); }
-  for (const [s, r] of [[121, .12], [126.5, .06], [218, -.1]]) { const [x, z] = spot(s, -(EDGE + 2.05)); auto(sec(s), x, z, frame(s).yaw + r); }
   { const s = 223.5, [x, z] = spot(s, -(EDGE + WALK + 1.5)), f = frame(s); teaStall(sec(s), x, z, Math.atan2(f.l.x, f.l.z)); }
   { const s = GATE.s + 6.4, [x, z] = spot(s, EDGE + 2.4), f = frame(s); cabin(sec(s), x, z, Math.atan2(-f.l.x, -f.l.z)); const [ax, az] = spot(s - 2.6, EDGE + 1.55); asleep(sec(s), ax, az, Math.atan2(-f.l.x - f.t.x * .9, -f.l.z - f.t.z * .9)); }
   plywood(sec(JUMP.s)); { const g = new Geo(); waterTank(g, ...TANK); add(g.mesh(mats.world)); }
@@ -94,13 +93,16 @@ export async function buildWorld(scene, mats, logo) {
     const s = SHEETS.s + i * SHEETS.gap, f = frame(s), g = new Geo(), a = at(s, -(EDGE + .7)), b = at(s, EDGE + .7), H = 4.75;
     post(g, a.x, 0, a.z, H + .2, T.brown); post(g, b.x, 0, b.z, H + .2, T.brown); const sag = (u) => H - .35 * Math.sin(u * Math.PI);
     g.tube(Array.from({ length: 7 }, (_, j) => { const u = j / 6; return [a.x + (b.x - a.x) * u, sag(u), a.z + (b.z - a.z) * u]; }), .035, 4, T.ink, { up: [0, 0, 1], cap: false }); add(g.mesh(mats.world));
-    const geo = sheetGeo(i), m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })), c = at(s, -2.75); m.position.set(c.x, H - .32 - 1.62, c.z); m.rotation.y = f.yaw; root.add(m);
-    sheets.push({ s, mesh: m, base: geo.attributes.position.array.slice(), hit: 0, phase: i * 1.7 });
+    const geo = sheetGeo(i), fade = { value: 1 }, m = new THREE.Mesh(geo, withFade(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), fade)), c = at(s, -2.75); m.position.set(c.x, H - .32 - 1.62, c.z); m.rotation.y = f.yaw; root.add(m);
+    sheets.push({ s, mesh: m, fade, x: c.x, z: c.z, nx: f.t.x, nz: f.t.z, base: geo.attributes.position.array.slice(), hit: 0, phase: i * 1.7 });
   }
   // the cow is one piece: it never moves while you are looking
   const cg = new Geo(); cow(cg, 0, 0, 0); const cowFade = { value: 1 }, cowMesh = cg.mesh(withFade(mats.world.clone(), cowFade)); root.add(cowMesh);
+  // the autos are solid, so each one is a piece of its own and can step out of the way of a face. two wheels up on the kerb
+  const ag = new Geo(); auto(ag, 0, 0, 0, 0); const body = ag.build(), back = sign(['NO PETS', 'NO CHANGE'], { w: 1.56, h: .74, ink: T.ink, paper: '#fbd34a' });
+  const autos = AUTOS.map((a) => { const fade = { value: 1 }, m = new THREE.Mesh(body, withFade(mats.world.clone(), fade)), b = new THREE.Mesh(back.geometry, withFade(back.material.clone(), fade)), kerb = Math.abs(a.off) < 6; m.castShadow = m.receiveShadow = true; b.position.set(0, 1.93, -1.66); b.rotation.y = Math.PI; m.add(b); m.position.set(a.x, kerb ? .13 : .26, a.z); m.rotation.set(0, a.h, kerb ? Math.sign(a.off) * .147 : 0, 'YXZ'); root.add(m); return { m, fade, x: a.x, z: a.z }; });
   return {
-    root, cow: cowMesh, cowFade, sheets,
+    root, cow: cowMesh, cowFade, autos, sheets,
     tick(t, dt, race) {
       if (race) for (const o of arms) { const free = race.gate.up[o.k > 0 ? 0 : 1] - race.t, want = free > 0 ? 1.15 : pole(race.t, o.k); o.a += (want - o.a) * Math.min(1, dt * (free > 0 ? 26 : 16)); o.m.rotation.z = -o.a * 1.36 + (free > 1.6 ? Math.sin(t * 38) * .05 * (free - 1.6) : 0); }
       for (const h of sheets) {

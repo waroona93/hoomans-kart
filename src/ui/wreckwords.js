@@ -25,8 +25,8 @@ export const DOWN = ['', 'ONE DOWN', 'TWO DOWN', 'THREE DOWN', 'FOUR DOWN', 'FIV
 export const PLACED = ['LAST ONE LEFT', 'SECOND', 'THIRD', 'FOURTH', 'FIFTH', 'SIXTH', 'SEVENTH', 'WRECKED FIRST'];
 const LINES = ['last one driving. nobody clapped. nobody is left.', 'second. one more hit and this was yours.', 'third. it got out and sat down.', 'fourth. perfectly average, with damage.', 'fifth. it has been sitting there for a while.', 'sixth. it watched the rest from the wall.', 'seventh. someone was worse. just the one.', 'first to be wrecked. it is still a first.'];
 const some = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
-export function items(w, t) {
+export function items(w, t, run = 0) {
   const l = []; if (w) l.push(some(w, 'kart')); if (t.car) l.push(some(t.car, 'dent in a parked car', 'dents in parked cars')); if (t.chair) l.push(some(t.chair, 'chair')); if (t.plant) l.push(some(t.plant, 'plant')); if (t.parcel) l.push(some(t.parcel, 'parcel')); if (t.board) l.push(some(t.board, 'no parking board')); if (t.tyre) l.push(some(t.tyre, 'stack of tyres', 'stacks of tyres')); if (t.bucket) l.push(some(t.bucket, 'bucket'));
-  return l.length ? `${l.join(', ')}. cow: unbothered.` : 'nothing broken. cow: unbothered.';
+  return `${l.length > 3 ? `${l.slice(0, 3).join(', ')} and so on` : l.length ? l.join(', ') : 'nothing broken'}. ${run > 2 ? `${run} hits in a row. ` : ''}cow: unbothered.`;
 }
 export const placed = (n) => LINES[n - 1];

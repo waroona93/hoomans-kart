@@ -4,9 +4,10 @@ import { fmt, commas } from './hud.js';
 const INK = '#111111', PAPER = '#F7F6F2', load = (src) => { const i = new Image(); i.src = src; return i.decode().then(() => i); }, seed = (s) => { let a = 7; for (const c of s) a = (a * 31 + c.charCodeAt(0)) >>> 0; return () => ((a = (Math.imul(a, 1103515245) + 12345) >>> 0) / 4294967296); };
 const cache = new Map(), get = (s) => { if (!cache.has(s)) cache.set(s, load(s)); return cache.get(s); };
 // a race books you for overspeeding, a wreck for property damage
-export async function takePhoto(cv, { pet, name, time, bill, wrecks }) {
+const METAL = { gold: ['#e0ad3a', '#c18c22'], silver: ['#c9ccd1', '#a4a9b1'], bronze: ['#c07a45', '#995a2c'] };
+export async function takePhoto(cv, { pet, name, time, bill, wrecks, medal }) {
   const broke = bill != null, charge = broke ? 'property damage' : 'overspeeding';
-  const [face, logo] = await Promise.all([get(`./assets/faces-blocks/${pet}.webp`), get('./assets/logo/wordmark-offwhite.png'), document.fonts.load('80px "Hoomans Hand"', 'overspeeding 0.123 rs, property damage wrecked')]);
+  const [face, logo] = await Promise.all([get(`./assets/faces-blocks/${pet}.webp`), get('./assets/logo/wordmark-offwhite.png'), document.fonts.load('80px "Hoomans Hand"', 'overspeeding 0.123 rs, property damage wrecked gold silver bronze')]);
   const W = cv.width, H = cv.height, x = cv.getContext('2d'), R = seed(pet), hand = (px) => `${px}px "Hoomans Hand"`; x.setTransform(1, 0, 0, 1, 0, 0); x.textBaseline = 'alphabetic';
   x.fillStyle = '#EFEDE6'; x.fillRect(0, 0, W, H);
   // height chart, ruled by hand
@@ -30,6 +31,12 @@ export async function takePhoto(cv, { pet, name, time, bill, wrecks }) {
       const dot = x.measureText('.').width, X = bw - 46 - x.measureText(rest).width; thick(rest, bw - 46, 142, 3); thick('.', X - dot * .25, 142 - px * .06, 3); thick('.', X - dot * .25 + 2, 142 - px * .31, 3); thick(m, X - dot * 1.5, 142, 3);
     }
   }
+  // a medal goes on the board as well, painted, with its name written next to it
+  if (medal && !broke) {
+    const [c, d] = METAL[medal], cx = 96, cy = bh - 58, r = 33; x.save(); x.translate(cx, cy); x.rotate(-.08); x.fillStyle = '#d3202a'; x.beginPath(); x.moveTo(-24, -r - 24); x.lineTo(-3, -r - 24); x.lineTo(9, -r + 8); x.lineTo(-9, -r + 8); x.fill(); x.fillStyle = PAPER; x.beginPath(); x.moveTo(24, -r - 24); x.lineTo(3, -r - 24); x.lineTo(-9, -r + 8); x.lineTo(9, -r + 8); x.fill();
+    const disc = (q, col) => { x.fillStyle = col; x.beginPath(); for (let i = 0; i <= 26; i++) { const u = i / 26 * 6.283; x.lineTo(Math.cos(u) * (q + Math.sin(u * 5 + 1) * 1.1), Math.sin(u) * (q + Math.cos(u * 4) * 1.1)); } x.fill(); }; disc(r, c); disc(r - 8, d); disc(r - 11, c); x.restore();
+    x.textAlign = 'left'; x.font = hand(92); thick(medal, cx + 52, bh - 32, 2.2);
+  }
   const lw = 300, lh = lw * logo.naturalHeight / logo.naturalWidth; x.drawImage(logo, bw - 46 - lw, bh - 48 - lh, lw, lh); x.restore();
-  cv.setAttribute('aria-label', `booking photo: ${name}, ${charge}, ${tm}${broke ? `, ${wrecks} wrecked` : ''}, Hoomans`);
+  cv.setAttribute('aria-label', `booking photo: ${name}, ${charge}, ${tm}${medal && !broke ? `, ${medal}` : ''}${broke ? `, ${wrecks} wrecked` : ''}, Hoomans`);
 }

@@ -42,6 +42,7 @@
 <link rel="modulepreload" href="./src/render/wreckview.js">
 <link rel="modulepreload" href="./src/sim/arena.js">
 <link rel="modulepreload" href="./src/sim/body.js">
+<link rel="modulepreload" href="./src/sim/career.js">
 <link rel="modulepreload" href="./src/sim/driver.js">
 <link rel="modulepreload" href="./src/sim/ghost.js">
 <link rel="modulepreload" href="./src/sim/pets.js">
@@ -49,10 +50,12 @@
 <link rel="modulepreload" href="./src/sim/track.js">
 <link rel="modulepreload" href="./src/sim/wreck-driver.js">
 <link rel="modulepreload" href="./src/sim/wreck.js">
+<link rel="modulepreload" href="./src/ui/.!9031!sound.js">
 <link rel="modulepreload" href="./src/ui/hud.js">
 <link rel="modulepreload" href="./src/ui/input.js">
 <link rel="modulepreload" href="./src/ui/photo.js">
 <link rel="modulepreload" href="./src/ui/sound.js">
+<link rel="modulepreload" href="./src/ui/words.js">
 <link rel="modulepreload" href="./src/ui/wreckwords.js">
 <link rel="preload" as="font" type="font/woff" crossorigin href="./assets/fonts/ArchivoBlack.woff">
 </head>
@@ -71,6 +74,7 @@
   <button class="item" aria-label="use what you are holding"><img alt="" hidden><div class="lunge" hidden><svg viewBox="0 0 62 62"><path d="M11 32 31 12 51 32M11 53 31 33 51 53"/></svg><svg class="on" viewBox="0 0 62 62"><path d="M11 32 31 12 51 32M11 53 31 33 51 53"/></svg></div></button>
 </div>
 <div id="tag" hidden></div>
+<div id="sore" hidden><b>remembers you</b></div>
 <button id="mute" aria-label="sound"></button>
 
 <section id="load"><img class="mark" src="./assets/logo/wordmark-black.png" alt="Hoomans"><div class="bar"><i></i></div><p>waking everyone up.</p></section>
@@ -95,7 +99,7 @@
 <section id="pause" hidden><h2>PAUSED</h2><p>nobody noticed.</p><button class="go">CARRY ON</button><button class="plain sides"></button><button class="plain quit">leave</button></section>
 
 <section id="end" hidden>
-  <p class="line"></p><p class="bill" hidden></p>
+  <p class="line"></p><p class="bill" hidden></p><p class="mood" hidden><img alt=""><span></span></p>
   <canvas class="photo" width="1080" height="1240" role="img"></canvas>
   <div class="acts">
     <button class="go again">RACE AGAIN</button>

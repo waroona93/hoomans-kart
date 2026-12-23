@@ -7,14 +7,16 @@ import { buildWorld } from './world.js';
 import { loadFace } from './heads.js';
 import { buildRacer, buildLong, stareAt, turnWheels } from './racers.js';
 import { makeItems, velvetRope, cone as coneMesh } from './items.js';
-import { makePuffs, makeShadows, makeMarks, guard, STAGE } from './effects.js';
+import { makePuffs, makeShadows, makeMarks, guard, hides, STAGE } from './effects.js';
 import { icon } from './icons.js';
 import { createWreckView } from './wreckview.js';
 import { warm } from './warm.js';
 import { TILE as T } from './look.js';
 import { IDS } from '../sim/pets.js';
 import { HIT, DRIFT } from '../sim/race.js';
-import { MAIN, PARK, LENGTH, TUNNEL, PARK_HALF, JUMP, height, ply, sample, wrap } from '../sim/track.js';
+import { MAIN, PARK, LENGTH, TUNNEL, PARK_HALF, JUMP, EXIT, GATE, height, ply, project, sample, wrap } from '../sim/track.js';
+// what hangs over the road, and how high its underside is: the banner, the two gates, the way into the basement
+const LOW = [[0, 4.7], [EXIT, 5.6], [GATE.s, 5.6], [TUNNEL.in - .9, TUNNEL.roof - .05]];
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, ease = (t) => t * t * (3 - 2 * t);
 const turn = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; else if (d < -Math.PI) d += Math.PI * 2; return d; };
@@ -47,6 +49,8 @@ export async function createView(canvas, step = () => {}, first = IDS[0]) {
   // AAAAAA
   const aTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.font = '118px "Archivo Black"'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.lineWidth = 20; x.strokeStyle = '#111'; x.strokeText('A', 64, 70); x.fillStyle = T.white; x.fillText('A', 64, 70); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
   const screams = pool(() => new THREE.Sprite(new THREE.SpriteMaterial({ map: aTex, transparent: true, depthWrite: false })), 9).map(mesh => ({ mesh, t: 9 }));
+  // the air, when you are sitting in somebody else's: strips of paper going past, low and at the sides
+  const wind = new THREE.InstancedMesh(new THREE.BoxGeometry(.05, .05, 1), new THREE.MeshBasicMaterial({ color: T.white }), 14), gusts = Array.from({ length: 14 }, (_, i) => ({ u: i / 14, side: i % 2 ? 1 : -1, w: Math.random(), h: Math.random() })); wind.frustumCulled = false; wind.count = 0; scene.add(wind);
   const lines = new Map();
   const crossLine = (l) => { const P0 = l.path ? PARK : MAIN, half = l.path ? PARK_HALF : 5.62, n = 16, pos = []; sample(P0, l.s, f0); const y = (l.path ? 0 : height(l.s)) + .035; let a = null; for (let i = 0; i <= n; i++) { const o = -half + 2 * half * i / n, w = .34 + .1 * Math.sin(i * 7.3), j = .16 * Math.sin(i * 3.1 + l.id), b = [w, -w].map(k => [f0.x + f0.tz * o + f0.tx * (k + j), y, f0.z - f0.tx * o + f0.tz * (k + j)]); if (a) pos.push(...a[0], ...b[0], ...a[1], ...a[1], ...b[0], ...b[1]); a = b; } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: T.ink, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); scene.add(m); return m; };
 
@@ -66,10 +70,10 @@ export async function createView(canvas, step = () => {}, first = IDS[0]) {
   const base = () => { const wide = clamp((camera.aspect - .56) / .9, 0, 1); return { fov: lerp(70, 56, wide), dist: lerp(7.6, 8.2, wide), h: lerp(5.0, 4.5, wide) }; };
   function start(r, { ghost: g = null } = {}) {
     if (wreck()) arena.stop(); race = r; for (const m of [...Object.values(pack), ...Object.values(solos)]) m.visible = false; for (const m of lines.values()) scene.remove(m); lines.clear(); puffs.clear(); marks.clear(); long.visible = rope.visible = false; for (const f of flying) { f.t = 1; f.mesh.visible = false; } for (const s of screams) { s.t = 9; s.mesh.visible = false; }
-    if (r.kind === 'wreck') { world.root.visible = false; if (ghost) scene.remove(ghost.m); ghost = null; for (const k in lying) for (const m of lying[k]) m.visible = false; arena.start(r); return; }
+    if (r.kind === 'wreck') { world.root.visible = false; wind.count = 0; if (ghost) scene.remove(ghost.m); ghost = null; for (const k in lying) for (const m of lying[k]) m.visible = false; arena.start(r); return; }
     stage.aim(32, 27, 128); you = r.you >= 0 ? r.karts[r.you] : r.karts[0];
     rec = r.karts.map((k) => { const m = racer(k.id, k.i === r.you); m.visible = true; return { m, x: k.x, y: k.y, z: k.z, h: k.h, d: k.d, hop: 0, vhop: 0, sq: 0, vsq: 0, lean: 0, roll: 0, vis: 0, puff: 0, headS: 1, long: 0, roll2: 0 }; });
-    if (ghost) scene.remove(ghost.m); ghost = g ? makeGhost(g) : null; cam = null; phase = 0; shake = 0;
+    if (ghost) scene.remove(ghost.m); ghost = g ? makeGhost(g) : null; cam = null; phase = 0; shake = 0; wind.count = 0;
     world.root.visible = true; boxes.count = r.boxes.length; r.boxes.forEach((b) => { b.pop = 1; });
     renderer.shadowMap.needsUpdate = true;
   }
@@ -96,6 +100,9 @@ export async function createView(canvas, step = () => {}, first = IDS[0]) {
       case 'jump': r.vsq = 3; break;
       case 'wall': case 'knock': case 'blocked': if (near) puffs.burst(k.x, k.y + .7, k.z, 4, { col: T.white, r: .2, sp: 5 }); if (mine) shake = Math.max(shake, .16); break;
       case 'cow': puffs.burst(k.x, k.y + .7, k.z, 5, { col: T.white, r: .24, sp: 5 }); if (mine) shake = .2; break;
+      case 'auto': puffs.burst(k.x, k.y + .8, k.z, 7, { cols: ['#fbd34a', T.white, '#33323c'], r: .2, sp: 6, up: 3, g: 9 }); r.vsq = -3; if (mine) shake = .26; break;
+      case 'sling': puffs.burst(k.x - Math.sin(k.h) * 1.4, k.y + .4, k.z - Math.cos(k.h) * 1.4, 6, { cols: [T.white, T.sky], r: .24, sp: 4, up: 1.6 }); r.vsq = 3; break;
+      case 'squeeze': puffs.burst(k.x, k.y + .3, k.z, 5, { cols: [T.white, T.cream], r: .15, sp: 6, up: 1.4 }); break;
       case 'hit': puffs.burst(k.x, k.y + .9, k.z, 10, { cols: e.how === 'poop' ? [T.brown, '#7d4027'] : e.how === 'ball' ? [T.white, T.cream] : e.how === 'soap' ? [T.white, '#cfe6fa', T.sky] : e.how === 'tantrum' ? ['#fbd34a', T.white, T.pink] : [T.slate, T.white], r: .3, sp: 6, up: 4, g: 9 }); if (mine) shake = .42; break;
       case 'blocked-hit': puffs.burst(k.x, k.y + 1.8, k.z, 8, { cols: [T.white, T.royal], r: .24, sp: 6, up: 4, g: 9 }); break;
       case 'ramp': r.vsq = 4; puffs.burst(k.x, k.y - .2, k.z, 7, { cols: ['#e6c88f', T.cream], r: .26, sp: 5, up: 2, g: 9 }); break;
@@ -140,18 +147,27 @@ export async function createView(canvas, step = () => {}, first = IDS[0]) {
       if (L) { shadows.add(x, y, z, h, -Math.atan(tilt), 4.9 * long.scale.x, .7); } else shadows.add(x, k.path ? 0 : height(k.s) + wood, z, m.rotation.y, -Math.atan(tilt), 1.35, u.def.length * .5 + .35);
       dust(k, r, x, y, z, h, dt, mine);
     }
-    if (ghost) moveGhost(t);
+    if (ghost) moveGhost(t); blow(dt);
     moveCamera(dt, now);
     const M1 = moveThings(dt, now, alpha); world.tick(now, dt, race); if (race.cow.n !== world.seen) { world.seen = race.cow.n; world.cow.position.set(race.cow.x, 0, race.cow.z); world.cow.rotation.y = race.cow.h; renderer.shadowMap.needsUpdate = true; }
-    rec[you.i].m.userData.head.getWorldPosition(V); guard(camera.position, V, .78); shadows.end(); puffs.tick(dt);
+    rec[you.i].m.userData.head.getWorldPosition(V); const hx = V.x, hz = V.z; guard(camera.position, V, .78); shadows.end(); puffs.tick(dt);
     // everybody looks at you. Nobody looks at the road
     for (let i = 0; i < rec.length; i++) { const k = race.karts[i], r = rec[i]; const want = k.spin > 0 ? Math.sin(k.spin * 14) * .3 : k.stop > 0 ? .3 : k.swerve > 0 ? Math.sin(now * 20) * .2 : -k.drift * .17 - k.steer * .05 + (k.zoom > 0 ? Math.sin(now * 32 + 1) * .14 : 0); r.lean += (want - r.lean) * Math.min(1, dt * 10); stareAt(r.m, camera, { lean: r.lean, off: i % 2 ? .2 : -.2 }); }
-    { const y = rec[you.i], ux = y.cx - camera.position.x, uz = y.cz - camera.position.z, ud = Math.hypot(ux, uz) || 1;
+    { const ux = hx - camera.position.x, uz = hz - camera.position.z, ud = Math.hypot(ux, uz) || 1;      // from the eye to the face, which is a long way in front of the wheels when the dachshund is long
       { const c = race.cow, dx = c.x - camera.position.x, dz = c.z - camera.position.z, deep = (dx * ux + dz * uz) / ud, side = Math.abs(dx * uz - dz * ux) / ud, want = deep > ud + .6 || side > 1.2 + 2.6 * Math.max(.2, deep) / ud ? 1 : .12; world.cowFade.value += (want - world.cowFade.value) * Math.min(1, dt * 14); }
+      // an auto stays solid however close you go, unless it is really about to stand in front of your pet
+      for (const a of world.autos) { const dx = a.x - camera.position.x, dz = a.z - camera.position.z, deep = (dx * ux + dz * uz) / ud, side = Math.abs(dx * uz - dz * ux) / ud, want = deep > ud + 1.4 || side > 1.36 + .98 * Math.max(.2, deep) / ud ? 1 : .1; a.fade.value += (want - a.fade.value) * Math.min(1, dt * 16); }
+      // the washing goes thin as soon as your pet is through it, and stays that way until you are through it too
+      for (const h of world.sheets) { const px = hx - h.x, pz = hz - h.z, ex = camera.position.x - h.x, ez = camera.position.z - h.z, a = px * h.nx + pz * h.nz, b = ex * h.nx + ez * h.nz, u = clamp(-b / ((a - b) || 1), 0, 1), w = (ex + (px - ex) * u) * h.nz - (ez + (pz - ez) * u) * h.nx, want = a > -1.6 && a < 40 && b < 3 && Math.abs(w) < 2.6 + u ? .08 : 1; h.fade.value += (want - h.fade.value) * Math.min(1, dt * 30); }
       for (let i = 0; i < rec.length; i++) { const r = rec[i], q = r.m.userData, dx = r.cx - camera.position.x, dz = r.cz - camera.position.z, deep = Math.max(.1, (dx * ux + dz * uz) / ud), side = Math.abs(dx * uz - dz * ux) / ud * ud / deep, behind = ud - deep, want = i === you.i ? 1 : deep < 3.3 ? 0 : Math.max(clamp((1.25 - behind) / .7, 0, 1), clamp((side - 1.15 - 1.1 * ud / deep) / .6, 0, 1)); q.fade.value += (want - q.fade.value) * Math.min(1, dt * 14); if (q.fade.value > .995) q.fade.value = 1; r.m.visible = q.fade.value > .02; } }
     if (ghost && ghost.m.visible) stareAt(ghost.m, camera, { off: .2 });
     stage.rideWith(camera, rec[you.i].cx, rec[you.i].cy, rec[you.i].cz);
     return chalk.render(scene, camera);
+  }
+  function blow(dt) {
+    const k = you, r = rec[k.i], on = k.tow > .12 && !k.done ? k.tow : 0; let n = 0; if (on) { const s = Math.sin(r.ch), c = Math.cos(r.ch), full = k.tow >= 1 ? 1.5 : 1; Q.setFromAxisAngle(U, r.ch);
+      for (const g of gusts) { g.u += dt * (1.3 + on * 1.5) * full; if (g.u > 1) { g.u %= 1; g.w = Math.random(); g.h = Math.random(); } const a = 4.8 - g.u * 8.6, b = g.side * (1.32 + g.w * .8), l = (.4 + on * 1.7) * Math.min(1, g.u * 5, (1 - g.u) * 5) * full; wind.setMatrixAt(n++, M.compose(V.set(r.cx + s * a + c * b, r.cy + .22 + g.h * .95, r.cz + c * a - s * b), Q, S3.set(.5 + on * full * .7, .5 + on * full * .7, Math.max(.01, l)))); } wind.instanceMatrix.needsUpdate = true; }
+    wind.count = n;
   }
   function dust(k, r, x, y, z, h, dt, mine) {
     r.puff -= dt; const bx = x - Math.sin(h) * 1.05, bz = z - Math.cos(h) * 1.05, lx = Math.cos(h) * .95, lz = -Math.sin(h) * .95, back = { vx: -Math.sin(h) * 2, vz: -Math.cos(h) * 2 };
@@ -174,7 +190,7 @@ export async function createView(canvas, step = () => {}, first = IDS[0]) {
     balls.forEach((m, i) => { const b = race.balls[i]; m.visible = !!b; if (b) { m.position.set(b.x, b.y, b.z); m.rotation.x += dt * 12; shadows.add(b.x, b.path ? 0 : height(b.s), b.z, 0, 0, .5, .5); } });
     vacs.forEach((m, i) => { const v = race.vacs[i]; m.visible = !!v; if (v) { m.position.set(v.x, v.y, v.z); m.rotation.y = v.h + Math.sin(now * 9) * .12; m.scale.setScalar(1.15); shadows.add(v.x, v.y, v.z, v.h, 0, .9, 1.6); if (Math.random() < .5) puffs.add(v.x, v.y + .4, v.z, { r: .18, life: .35, col: T.slate }); } });
     for (const f of flying) { if (f.t >= 1) { f.mesh.visible = false; continue; } f.t = Math.min(1, f.t + dt * 3.2); const r = rec[f.k], e = f.t * f.t; f.mesh.visible = true; f.mesh.position.set(lerp(f.x, r.cx, e), r.cy + .4 + Math.sin(f.t * Math.PI) * 2.4 + e * .8, lerp(f.z, r.cz, e)); f.mesh.rotation.set(f.t * 7, f.t * 5, 0); f.mesh.scale.setScalar(1.05 - e * .6); }
-    for (const s of screams) { if (s.t > 1.5) { s.mesh.visible = false; continue; } s.t += dt; s.mesh.visible = s.t > 0; if (s.t <= 0) continue; const at = (((s.s + s.t * 14) % LENGTH) + LENGTH) % LENGTH; sample(MAIN, at, f0); const g = 1.5 + s.i * .42 + s.t * 1.2; s.mesh.position.set(f0.x + f0.tz * Math.sin(s.i * 2.2 + now * 30) * .25, height(at) + 3.9 + g * .5, f0.z - f0.tx * Math.sin(s.i * 2.2 + now * 30) * .25); s.mesh.scale.setScalar(g); s.mesh.material.opacity = clamp((1.5 - s.t) * 2.2, 0, 1); }
+    for (const s of screams) { if (s.t > 1.5) { s.mesh.visible = false; continue; } s.t += dt; s.mesh.visible = s.t > 0; if (s.t <= 0) continue; const at = (((s.s + s.t * 14) % LENGTH) + LENGTH) % LENGTH; sample(MAIN, at, f0); const g = 1.5 + s.i * .42 + s.t * 1.2; s.mesh.position.set(f0.x + f0.tz * Math.sin(s.i * 2.2 + now * 30) * .25, height(at) + 3.9 + g * .5, f0.z - f0.tx * Math.sin(s.i * 2.2 + now * 30) * .25); s.mesh.scale.setScalar(g); s.mesh.material.opacity = clamp((1.5 - s.t) * 2.2, 0, 1); if (hides(s.mesh.position.x, s.mesh.position.y, s.mesh.position.z, g * .55)) s.mesh.visible = false; }
     for (const l of race.lines) if (!lines.has(l.id)) lines.set(l.id, crossLine(l)); for (const [id, m] of lines) if (!race.lines.some(l => l.id === id)) { scene.remove(m); m.geometry.dispose(); lines.delete(id); }
     // the washing moves for whoever goes through it
     for (const h of world.sheets) for (const k of race.karts) if (!k.path && k.off < -.1 && k.off > -5.4 && Math.abs(wrap(k.s - h.s)) < 1.3 && h.hit < .6) { h.hit = 1; if (k === you && api.onSheet) api.onSheet(); }
@@ -187,13 +203,18 @@ export async function createView(canvas, step = () => {}, first = IDS[0]) {
   function moveCamera(dt, now) {
     const k = you, r = rec[k.i], b = base(), t = race.t, wild = k.zoom > 0, fast = k.boost > 0 || wild;
     const lon = k.id === 'dachshund' && k.active > 0, want = { dist: b.dist + (lon ? 7.6 : 0) + (fast ? .5 : 0), h: b.h + (lon ? 3.6 : 0), fov: b.fov + (lon ? 7 * clamp(1.3 - camera.aspect, 0, 1) : 0) + (wild ? 15 : k.boost > 0 ? 8 : 0) };
-    if (!cam) { cam = { yaw: r.cd, dist: want.dist, h: want.h, fov: want.fov, y: r.cy + want.h, roll: 0 }; }
+    if (!cam) { cam = { yaw: r.cd, dist: want.dist, h: want.h, fov: want.fov, y: r.cy + want.h, roll: 0, fit: 1 }; }
     const q = (n) => 1 - Math.exp(-dt * n); cam.dist += (want.dist - cam.dist) * q(4); cam.h += (want.h - cam.h) * q(4); cam.fov += (want.fov - cam.fov) * q(fast ? 7 : 3.5);
     if (!k.stop) cam.yaw += turn(cam.yaw, r.cd) * q(7.5);
     // before the start it walks round the front, so you can see who you are dealing with. After the finish it goes back there
     let orbit = 0, close = 0; if (t < 0) { const u = ease(clamp((-t - .7) / 2.2, 0, 1)); orbit = u * 2.5; close = u; } if (k.done) { const u = ease(clamp((t - k.done - .15) / 1.5, 0, 1)); orbit = u * 2.75; close = u; }
-    const yaw = cam.yaw + orbit, dist = lerp(cam.dist, 6.6, close), dx = Math.sin(yaw), dz = Math.cos(yaw), ground = k.path ? 0 : height(k.s), hh = lerp(cam.h, 3.0, close);
+    const yaw = cam.yaw + orbit, dx = Math.sin(yaw), dz = Math.cos(yaw);
+    // a long way back on a bend is somebody's shop, so it comes closer until it is over the road again
+    let fit = 1; if (cam.dist > 9.2 && !k.path && !close) { const off = Math.abs(project(MAIN, r.cx - dx * cam.dist, r.cz - dz * cam.dist, k.s - cam.dist, 18).off); if (off > 6) fit = Math.max(.52, Math.sqrt(6 / off)); } cam.fit += (fit - cam.fit) * q(fit < cam.fit ? 12 : 3);
+    const dist = lerp(cam.dist * cam.fit, 6.6, close), ground = k.path ? 0 : height(k.s), hh = lerp(cam.h, 3.0, close);
     let y = Math.max(ground, r.cy * .5 + ground * .5) + hh; const cs = k.path ? -1 : (k.s - dist * Math.cos(orbit) + LENGTH) % LENGTH; if (cs > TUNNEL.in - 1.5 && cs < TUNNEL.out + 1.6) y = Math.min(y, TUNNEL.roof - .42);
+    // and it ducks under anything that would come down in front of the face
+    if (!k.path && !close) for (const [s, under] of LOW) { const past = wrap(k.s - s), face = r.cy + 1.9; if (past > .5 && past < dist + 1.5) y = Math.min(y, face + (under - .75 - face) * dist / past); }
     cam.y += (y - cam.y) * q(y < cam.y ? 16 : 6); if (Math.abs(cam.y - y) > 4) cam.y = y;
     shake = Math.max(0, shake - dt * 1.1); const sx = Math.sin(now * 61) * shake * .35, sy = Math.sin(now * 47 + 1) * shake * .3, ahead = lerp(8, 0, close);
     camera.position.set(r.cx - dx * dist + sx, cam.y + sy, r.cz - dz * dist); if (camera.fov !== cam.fov) { camera.fov = cam.fov; camera.updateProjectionMatrix(); }
@@ -215,6 +236,11 @@ export async function createView(canvas, step = () => {}, first = IDS[0]) {
   const leave = () => { if (wreck()) arena.stop(); race = null; };
   const leaveRoom = () => { if (shown) { shown.scale.setScalar(1); scene.add(shown); shown.visible = false; shown = null; } };
 
-  const api = { canvas, renderer, camera, icons, full: false, all, ready, get arena() { return arena; }, start: (r, o) => { leaveRoom(); start(r, o); }, before, event, frame, leave, showroom, gauge, get tier() { return tier; }, setTier, resize, get ghost() { return ghost; }, get size() { return [W, H]; } };
+  // just above somebody's head, as far as the screen goes. null if they are not on it, or not really there
+  function over(i) {
+    if (wreck()) return arena.over(i); const r = rec[i], q = r?.m.userData; if (!r || !r.m.visible || q.fade.value < .85) return null; V.set(r.cx, r.cy + q.def.neck[1] + q.head.position.y + q.head.userData.halfHeight + .04, r.cz).project(camera);
+    return V.z < 1 && Math.abs(V.x) < .96 && Math.abs(V.y) < .8 ? { x: V.x * .5 + .5, y: -V.y * .5 + .5, d: Math.hypot(r.cx - rec[you.i].cx, r.cz - rec[you.i].cz) } : null;
+  }
+  const api = { canvas, renderer, camera, icons, full: false, all, ready, get arena() { return arena; }, get rec() { return rec; }, start: (r, o) => { leaveRoom(); start(r, o); }, before, event, frame, over, leave, showroom, gauge, get tier() { return tier; }, setTier, resize, get ghost() { return ghost; }, get size() { return [W, H]; } };
   resize(); await warm(scene, camera, chalk, () => document.hidden ? 0 : new Promise(r => setTimeout(r))); step(1); return api;
 }

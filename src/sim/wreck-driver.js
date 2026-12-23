@@ -12,12 +12,13 @@ const side = (x, z, s, c) => RAMPS.some(p => boxed(p, RAMP.w, RAMP.l, x, z) < 1.
 function pick(w, k) {
   const m = k.mind, weak = k.hp < 32, out = Math.hypot(k.x, k.z); let best = -1e9; m.kind = 'mid'; m.to = -1;
   const offer = (s, kind, to) => { if (s > best) { best = s; m.kind = kind; m.to = to; } };
+  const sore = w.karts.some(q => q.mind.grudge && !q.out);                                      // somebody here has not forgiven you. the rest leave them to it
   offer(out > w.ring - 1 ? 60 : out > w.ring - 4 ? 24 : -20, 'mid', -1);
   for (const o of w.karts) {
     if (o === k || o.out || w.calm(o)) continue; const { d, a } = rel(k, o); let crowd = 0; for (const q of w.karts) if (q !== k && q !== o && !q.out && q.mind.kind === 'kart' && q.mind.to === o.i) crowd++;
     if (o.i === w.you && crowd >= (w.t < 45 && w.left > 3 ? 1 : 2)) continue;                 // one at a time, please
     const seen = -Math.cos(turnTo(o.h, Math.atan2(o.x - k.x, o.z - k.z)));                      // 1 = it is looking straight at us
-    offer(26 - d * .4 - Math.abs(a) * 6 + (100 - o.hp) * .09 - seen * 4 - crowd * 5 + (o.stop > 0 || o.spin > 0 ? 9 : 0) + (o.i === k.by && k.byT > 0 ? 4 : 0) + (o.i === w.you && !crowd && w.t > 4 ? HUNT : 0) + w.rand() * 6 - (weak ? 14 : 0) + (k.can > 0 || k.zoom > 0 ? 12 : 0) - (d < 7 && Math.abs(a) > .5 ? 7 : 0) - (m.away > 0 && d < 9 ? 22 : 0), 'kart', o.i);
+    offer(26 - d * .4 - Math.abs(a) * 6 + (100 - o.hp) * .09 - seen * 4 - crowd * 5 + (o.stop > 0 || o.spin > 0 ? 9 : 0) + (o.i === k.by && k.byT > 0 ? 4 : 0) + (o.i === w.you && !crowd && w.t > 4 ? HUNT * (sore && !m.grudge ? .2 : 1) : 0) + (o.i === w.you && m.grudge && w.t > 2 ? 9 : 0) + w.rand() * 6 - (weak ? 14 : 0) + (k.can > 0 || k.zoom > 0 ? 12 : 0) - (d < 7 && Math.abs(a) > .5 ? 7 : 0) - (m.away > 0 && d < 9 ? 22 : 0), 'kart', o.i);
   }
   if (!k.item) w.boxes.forEach((b, i) => { if (b.back > 0) return; const { d, a } = rel(k, b); offer(19 - d * .52 - Math.abs(a) * 5 + (weak ? 12 : 0) + w.rand() * 5, 'box', i); });
   if (k.hp < 96) for (const o of w.loose) { if (o.kind === 'poop' || o.kind === 'soap') continue; const { d, a } = rel(k, o); offer(15 - d * .6 - Math.abs(a) * 5 + (100 - k.hp) * .1, 'bit', o.id); }

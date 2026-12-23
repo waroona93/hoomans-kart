@@ -97,9 +97,9 @@ export function makeAim(scene) {
   for (const m of [ring, way, pin]) { m.renderOrder = 3; m.visible = false; scene.add(m); } let on = 0, at = -1, pop = 0;
   return {
     ring, way, pin,
-    // from: you. to: them. hot: the lunge is ready, so say where it goes
-    tick(from, to, id, hot, dt, now, ground, cam) {
-      on += ((to ? 1 : 0) - on) * Math.min(1, dt * 16); if (to && id !== at) { at = id; pop = 1; } if (!to) at = -1; pop = Math.max(0, pop - dt * 5); ring.visible = !!to && on > .05; way.visible = pin.visible = ring.visible && hot; if (!to) return;
+    // from: you. to: them. hot: the lunge is ready, so say where it goes. red: it has an arrow already
+    tick(from, to, id, hot, dt, now, ground, cam, red) {
+      on += ((to ? 1 : 0) - on) * Math.min(1, dt * 16); if (to && id !== at) { at = id; pop = 1; } if (!to) at = -1; pop = Math.max(0, pop - dt * 5); ring.visible = !!to && on > .05; way.visible = ring.visible && hot; pin.visible = way.visible && !red; if (!to) return;
       ring.position.set(to.x, ground(to.x, to.z) + .06, to.z); ring.rotation.y = now * (hot ? 1.6 : .5); ring.scale.setScalar((1 + pop * .5) * (hot ? 1 + Math.sin(now * 9) * .05 : .92)); ring.material.opacity = (hot ? 1 : .55) * on;
       if (cam) { const s = .72 + pop * .5; pin.position.set(to.x, to.top + .75 + Math.abs(Math.sin(now * 6)) * .32, to.z); pin.quaternion.copy(cam.quaternion); pin.scale.set(s, s, s); }
       const dx = to.x - from.x, dz = to.z - from.z, d = Math.hypot(dx, dz) || 1, a = 2.5, b = d - 2.9, step = 1.35; let n = 0; for (let q = a + now * 5 % step; q < b && n < 8; q += step) { const x = from.x + dx / d * q, z = from.z + dz / d * q, s = Math.min(1, (q - a) * 1.6 + .2, (b - q) * 1.6 + .2); way.setMatrixAt(n++, M.compose(P.set(x, ground(x, z) + .05, z), Q.setFromAxisAngle(UPWARD, Math.atan2(dx, dz)), S.set(s, 1, s))); } way.count = n; way.instanceMatrix.needsUpdate = true;
