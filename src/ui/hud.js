@@ -1,7 +1,7 @@
 import { REST, CHAIN } from '../sim/wreck.js';
 import { medal } from '../sim/career.js';
 // What sits on top of a race or a wreck. Only touches the page when something changed.
-export const fmt = (t, d = 1) => { const n = Math.floor(t * 10 ** d) / 10 ** d; return `${Math.floor(n / 60)}:${(n % 60).toFixed(d).padStart(d ? 3 + d : 2, '0')}`; };
+export const fmt = (t, d = 1) => { const n = Math.floor(t * 10 ** d + 1e-6) / 10 ** d; return `${Math.floor(n / 60)}:${(n % 60).toFixed(d).padStart(d ? 3 + d : 2, '0')}`; };
 export const commas = (n) => Math.round(n).toLocaleString('en-IN'), rupees = (n) => `₹${commas(n)}`;
 export function makeHud(root, icons) {
   const $ = (s) => root.querySelector(s), was = {}, set = (k, v, fn) => { if (was[k] !== v) { was[k] = v; fn(v); } }, make = (cls, inner = '') => { const d = document.createElement('div'); d.className = cls; d.innerHTML = inner; d.hidden = true; root.append(d); return d; };

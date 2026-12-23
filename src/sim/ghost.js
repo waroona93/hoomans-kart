@@ -18,7 +18,7 @@ const b64 = (u) => { let s = ''; for (const c of u) s += String.fromCharCode(c);
 export function encode({ pet, name, time, list }) {
   const n = Math.min(MAXN, list.length), nm = new TextEncoder().encode(cleanName(name)), gaps = []; let open = -1;
   for (let i = 0; i <= n; i++) { const p = i < n && list[i].path; if (p && open < 0) open = i; if (!p && open >= 0) { gaps.push([open, i]); open = -1; } }
-  const p0 = Math.round((list[0].prog + 100) * 10), t = Math.round(time * 100), o = [VER, IDS.indexOf(pet), t >> 8, t & 255, p0 >> 8, p0 & 255, n >> 8, n & 255, Math.min(9, gaps.length)];
+  const p0 = Math.round((list[0].prog + 100) * 10), t = Math.floor(time * 100 + 1e-6), o = [VER, IDS.indexOf(pet), t >> 8, t & 255, p0 >> 8, p0 & 255, n >> 8, n & 255, Math.min(9, gaps.length)];
   for (const [a, b] of gaps.slice(0, 9)) o.push(a >> 8, a & 255, b >> 8, b & 255);
   o.push(nm.length, ...nm); let at = p0 / 10 - 100;
   for (let i = 0; i < n; i++) { const d = Math.max(0, Math.min(255, Math.round((list[i].prog - at) / Q))); at += d * Q; o.push(d, Math.max(0, Math.min(255, Math.round(list[i].off / SIDE + 127.5)))); }
